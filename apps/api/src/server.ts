@@ -25,6 +25,7 @@ import {
   placeOrder,
   previewOrder,
   loginUser,
+  resetUserPassword,
   searchRestaurants,
   signupUser,
   trackOrder,
@@ -155,14 +156,88 @@ app.post("/api/auth/signup", async (c) => {
   return c.json({ token: res.token, user: res.user }, 201);
 });
 
+const failedLogins = new Map<string, number>();
+const MAX_FAILED_LOGINS = 5;
+
 app.post("/api/auth/login", async (c) => {
   const body = await c.req.json();
-  if (!body?.email || !body?.password) {
+  const email = String(body?.email ?? "").trim().toLowerCase();
+  const password = String(body?.password ?? "");
+  if (!email || !password) {
     return c.json({ error: "Email and password are required." }, 400);
   }
-  const res = await loginUser({ email: String(body.email), password: String(body.password) });
-  if (!res.ok) return c.json({ error: res.error }, 401);
+
+  const prevFails = failedLogins.get(email) ?? 0;
+  if (prevFails >= MAX_FAILED_LOGINS) {
+    return c.json(
+      {
+        error: "Too many failed attempts (5/5). Please verify and change your password to continue.",
+        reset_required: true,
+        failed_attempts: prevFails,
+      },
+      423
+    );
+  }
+
+  const res = await loginUser({ email, password });
+  if (!res.ok) {
+    const nextFails = prevFails + 1;
+    failedLogins.set(email, nextFails);
+    const remaining = Math.max(0, MAX_FAILED_LOGINS - nextFails);
+    if (nextFails >= MAX_FAILED_LOGINS) {
+      return c.json(
+        {
+          error: "5 incorrect password attempts in a row. Please verify your email and change your password.",
+          reset_required: true,
+          failed_attempts: nextFails,
+        },
+        423
+      );
+    }
+    return c.json(
+      {
+        error: `Invalid email or password (${remaining} attempt${remaining === 1 ? "" : "s"} left before password reset is required).`,
+        failed_attempts: nextFails,
+      },
+      401
+    );
+  }
+
+  failedLogins.delete(email);
   return c.json({ token: res.token, user: res.user });
+});
+
+app.post("/api/auth/reset/confirm", async (c) => {
+  const body = await c.req.json();
+  const email = String(body?.email ?? "").trim().toLowerCase();
+  const code = String(body?.code ?? "").trim();
+  const newPassword = String(body?.new_password ?? "");
+
+  if (!email || !code || newPassword.length < 6) {
+    return c.json({ error: "Email, 6-digit code, and new password (min 6 chars) are required." }, 400);
+  }
+
+  const entry = otpStore.get(email);
+  if (!entry) return c.json({ error: "No verification code found. Click Send Code first." }, 400);
+  if (Date.now() > entry.expiresAt) {
+    otpStore.delete(email);
+    return c.json({ error: "Verification code expired. Request a new code." }, 400);
+  }
+  entry.attempts += 1;
+  if (entry.attempts > 5) {
+    otpStore.delete(email);
+    return c.json({ error: "Too many wrong OTP attempts. Request a new code." }, 429);
+  }
+  if (entry.code !== code) {
+    return c.json({ error: `Invalid verification code (${5 - entry.attempts} tries left).` }, 400);
+  }
+
+  const resetRes = await resetUserPassword(email, newPassword);
+  if (!resetRes.ok) return c.json({ error: resetRes.error }, 404);
+
+  otpStore.delete(email);
+  failedLogins.delete(email);
+  return c.json({ ok: true, message: "Password updated securely. Please log in with your new password." });
 });
 
 app.patch("/api/auth/profile", requireAuth, async (c) => {

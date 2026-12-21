@@ -867,3 +867,25 @@ export async function updateUserProfile(
       }
     : null;
 }
+
+export async function resetUserPassword(emailRaw: string, newPassword: string) {
+  const email = emailRaw.trim().toLowerCase();
+  const [row] = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(eq(schema.users.email, email))
+    .limit(1);
+
+  if (!row) {
+    return { ok: false as const, error: "No account found with this email." };
+  }
+
+  await db
+    .update(schema.users)
+    .set({ passwordHash: hashPassword(newPassword) })
+    .where(eq(schema.users.id, row.id));
+
+  // Revoke existing sessions on password reset for security
+  await db.delete(schema.authTokens).where(eq(schema.authTokens.userId, row.id));
+  return { ok: true as const };
+}
