@@ -159,3 +159,17 @@ export const orderEvents = pgTable("order_events", {
   message: text("message").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const otpCodes = pgTable("otp_codes", {
+  email: text("email").primaryKey(),
+  code: text("code").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const failedLoginAttempts = pgTable("failed_login_attempts", {
+  email: text("email").primaryKey(),
+  count: integer("count").notNull().default(0),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});

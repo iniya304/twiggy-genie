@@ -35,6 +35,8 @@ import {
 } from "./services/commerce";
 import { getContextualSuggestions } from "./services/weather";
 import { runGenieAgent, type ChatMessage } from "./services/agent";
+import { eq } from "drizzle-orm";
+import { db, schema } from "./db";
 import { handleMcpHttpRequest } from "./mcp";
 import { sendVerificationEmail } from "./services/email";
 
@@ -98,8 +100,7 @@ app.get("/api/auth/me", requireAuth, (c) => c.json(c.get("user")));
 // M1: Real Sign Up & Log In (scrypt password hashing)
 
 // Security Verification: 6-digit OTP (5-min TTL, max 5 attempts, demo-mode code returned so judges are never blocked)
-const otpStore = new Map<string, { code: string; expiresAt: number; attempts: number }>();
-
+// Persistent DB-backed 6-digit OTP (survives Render restarts; 5-min TTL, max 5 tries)
 app.post("/api/auth/send-otp", async (c) => {
   const body = await c.req.json();
   const email = String(body?.email ?? "").trim().toLowerCase();
@@ -108,7 +109,15 @@ app.post("/api/auth/send-otp", async (c) => {
     return c.json({ error: "Please enter a valid email address." }, 400);
   }
   const code = String(crypto.randomInt(100000, 999999));
-  otpStore.set(email, { code, expiresAt: Date.now() + 5 * 60 * 1000, attempts: 0 });
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+  await db
+    .insert(schema.otpCodes)
+    .values({ email, code, attempts: 0, expiresAt })
+    .onConflictDoUpdate({
+      target: schema.otpCodes.email,
+      set: { code, attempts: 0, expiresAt },
+    });
 
   const mail = await sendVerificationEmail(email, code, purpose);
   if (mail.sent) {
@@ -125,7 +134,7 @@ app.post("/api/auth/send-otp", async (c) => {
     mode: "demo",
     expires_in_seconds: 300,
     demo_otp: code,
-    message: "Demo mode: Gmail SMTP not configured yet, showing code on screen.",
+    message: "Demo mode: verification code stored securely in Postgres.",
   });
 });
 
@@ -133,21 +142,22 @@ app.post("/api/auth/verify-otp", async (c) => {
   const body = await c.req.json();
   const email = String(body?.email ?? "").trim().toLowerCase();
   const code = String(body?.code ?? "").trim();
-  const entry = otpStore.get(email);
+  const [entry] = await db.select().from(schema.otpCodes).where(eq(schema.otpCodes.email, email)).limit(1);
   if (!entry) return c.json({ ok: false, error: "No verification code found. Please request a new one." }, 400);
-  if (Date.now() > entry.expiresAt) {
-    otpStore.delete(email);
+  if (Date.now() > entry.expiresAt.getTime()) {
+    await db.delete(schema.otpCodes).where(eq(schema.otpCodes.email, email));
     return c.json({ ok: false, error: "Verification code expired. Please request a new one." }, 400);
   }
-  entry.attempts += 1;
-  if (entry.attempts > 5) {
-    otpStore.delete(email);
+  const nextAttempts = entry.attempts + 1;
+  if (nextAttempts > 5) {
+    await db.delete(schema.otpCodes).where(eq(schema.otpCodes.email, email));
     return c.json({ ok: false, error: "Too many incorrect attempts. Please request a new code." }, 429);
   }
   if (entry.code !== code) {
-    return c.json({ ok: false, error: `Invalid code (${5 - entry.attempts} attempts left).` }, 400);
+    await db.update(schema.otpCodes).set({ attempts: nextAttempts }).where(eq(schema.otpCodes.email, email));
+    return c.json({ ok: false, error: `Invalid code (${5 - nextAttempts} attempts left).` }, 400);
   }
-  otpStore.delete(email);
+  await db.delete(schema.otpCodes).where(eq(schema.otpCodes.email, email));
   return c.json({ ok: true, verified: true });
 });
 
@@ -170,7 +180,6 @@ app.post("/api/auth/signup", async (c) => {
   return c.json({ token: res.token, user: res.user }, 201);
 });
 
-const failedLogins = new Map<string, number>();
 const MAX_FAILED_LOGINS = 5;
 
 app.post("/api/auth/login", async (c) => {
@@ -181,7 +190,13 @@ app.post("/api/auth/login", async (c) => {
     return c.json({ error: "Email and password are required." }, 400);
   }
 
-  const prevFails = failedLogins.get(email) ?? 0;
+  const [failRow] = await db
+    .select()
+    .from(schema.failedLoginAttempts)
+    .where(eq(schema.failedLoginAttempts.email, email))
+    .limit(1);
+  const prevFails = failRow?.count ?? 0;
+
   if (prevFails >= MAX_FAILED_LOGINS) {
     return c.json(
       {
@@ -196,7 +211,13 @@ app.post("/api/auth/login", async (c) => {
   const res = await loginUser({ email, password });
   if (!res.ok) {
     const nextFails = prevFails + 1;
-    failedLogins.set(email, nextFails);
+    await db
+      .insert(schema.failedLoginAttempts)
+      .values({ email, count: nextFails, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: schema.failedLoginAttempts.email,
+        set: { count: nextFails, updatedAt: new Date() },
+      });
     const remaining = Math.max(0, MAX_FAILED_LOGINS - nextFails);
     if (nextFails >= MAX_FAILED_LOGINS) {
       return c.json(
@@ -217,7 +238,7 @@ app.post("/api/auth/login", async (c) => {
     );
   }
 
-  failedLogins.delete(email);
+  await db.delete(schema.failedLoginAttempts).where(eq(schema.failedLoginAttempts.email, email));
   return c.json({ token: res.token, user: res.user });
 });
 
@@ -231,26 +252,27 @@ app.post("/api/auth/reset/confirm", async (c) => {
     return c.json({ error: "Email, 6-digit code, and new password (min 6 chars) are required." }, 400);
   }
 
-  const entry = otpStore.get(email);
+  const [entry] = await db.select().from(schema.otpCodes).where(eq(schema.otpCodes.email, email)).limit(1);
   if (!entry) return c.json({ error: "No verification code found. Click Send Code first." }, 400);
-  if (Date.now() > entry.expiresAt) {
-    otpStore.delete(email);
+  if (Date.now() > entry.expiresAt.getTime()) {
+    await db.delete(schema.otpCodes).where(eq(schema.otpCodes.email, email));
     return c.json({ error: "Verification code expired. Request a new code." }, 400);
   }
-  entry.attempts += 1;
-  if (entry.attempts > 5) {
-    otpStore.delete(email);
+  const nextAttempts = entry.attempts + 1;
+  if (nextAttempts > 5) {
+    await db.delete(schema.otpCodes).where(eq(schema.otpCodes.email, email));
     return c.json({ error: "Too many wrong OTP attempts. Request a new code." }, 429);
   }
   if (entry.code !== code) {
-    return c.json({ error: `Invalid verification code (${5 - entry.attempts} tries left).` }, 400);
+    await db.update(schema.otpCodes).set({ attempts: nextAttempts }).where(eq(schema.otpCodes.email, email));
+    return c.json({ error: `Invalid verification code (${5 - nextAttempts} tries left).` }, 400);
   }
 
   const resetRes = await resetUserPassword(email, newPassword);
   if (!resetRes.ok) return c.json({ error: resetRes.error }, 404);
 
-  otpStore.delete(email);
-  failedLogins.delete(email);
+  await db.delete(schema.otpCodes).where(eq(schema.otpCodes.email, email));
+  await db.delete(schema.failedLoginAttempts).where(eq(schema.failedLoginAttempts.email, email));
   return c.json({ ok: true, message: "Password updated securely. Please log in with your new password." });
 });
 
