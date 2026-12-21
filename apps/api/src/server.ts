@@ -1,7 +1,11 @@
 import "dotenv/config";
 import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { streamSSE } from "hono/streaming";
 import { getRequestListener } from "@hono/node-server";
 import {
   AddToCartInputSchema,
@@ -24,19 +28,35 @@ import {
   viewCart,
   type AuthUser,
 } from "./services/commerce";
+import { getContextualSuggestions } from "./services/weather";
+import { runGenieAgent, type ChatMessage } from "./services/agent";
 import { handleMcpHttpRequest } from "./mcp";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const indexHtml = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
+
+// Serve Genie Web App at /
+app.get("/", (c) => c.html(indexHtml));
 
 app.get("/health", (c) =>
   c.json({
     ok: true,
     service: "twiggy-genie-api",
+    web_ui: "/",
     mcp_endpoint: "/mcp",
     time: new Date().toISOString(),
   })
 );
+
+// BONUS: Live weather + IST time-of-day suggestions
+app.get("/api/suggestions", async (c) => {
+  const city = c.req.query("city") ?? "Bengaluru";
+  const diet = c.req.query("diet") ?? "veg";
+  return c.json(await getContextualSuggestions(city, diet));
+});
 
 // REQUIRED CONTRACT: POST /api/eval/token
 app.post("/api/eval/token", async (c) => {
@@ -61,6 +81,40 @@ async function requireAuth(c: any, next: () => Promise<void>) {
 }
 
 app.get("/api/auth/me", requireAuth, (c) => c.json(c.get("user")));
+
+// G1: Streaming Genie Chat over SSE with visible tool-call trace
+app.post("/api/chat", requireAuth, async (c) => {
+  const user = c.get("user");
+  const body = (await c.req.json()) as { messages?: ChatMessage[] };
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+
+  return streamSSE(c, async (stream) => {
+    await runGenieAgent(user, messages, async (event) => {
+      await stream.writeSSE({ data: JSON.stringify(event) });
+    });
+  });
+});
+
+// G3: Live Order Tracking SSE Stream
+app.get("/api/orders/:id/stream", async (c) => {
+  const token = c.req.query("token") ?? "";
+  const user = await getUserByToken(token);
+  if (!user) return c.json({ error: "Unauthorized" }, 401);
+  const orderId = c.req.param("id");
+
+  return streamSSE(c, async (stream) => {
+    for (let i = 0; i < 60; i++) {
+      const tracked = await trackOrder(user, orderId);
+      if (!tracked.ok) {
+        await stream.writeSSE({ data: JSON.stringify(tracked) });
+        break;
+      }
+      await stream.writeSSE({ data: JSON.stringify(tracked) });
+      if (tracked.status === "DELIVERED" || tracked.status === "CANCELLED") break;
+      await stream.sleep(3000);
+    }
+  });
+});
 
 app.get("/api/restaurants", requireAuth, async (c) => {
   const user = c.get("user");
@@ -152,6 +206,6 @@ const httpServer = http.createServer((req, res) => {
 });
 
 httpServer.listen(port, () => {
-  console.log(`Twiggy Genie API  : http://localhost:${port}`);
+  console.log(`Twiggy Genie Web  : http://localhost:${port}`);
   console.log(`Twiggy MCP Server : http://localhost:${port}/mcp`);
 });

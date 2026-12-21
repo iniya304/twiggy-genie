@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twiggy Genie — AI Food Ordering</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    .pulse-dot { animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/90 px-4 py-3 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-lg font-bold shadow">🧞</div>
+      <div>
+        <div class="font-bold text-base leading-tight">Twiggy <span class="text-orange-400">Genie</span></div>
+        <div class="text-[11px] text-slate-400">MCP-powered • Guardrails enforced in code</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap justify-end">
+      <div id="weatherPill" class="hidden sm:flex items-center gap-1.5 text-xs bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-full text-slate-300">
+        Loading weather...
+      </div>
+      <button id="ttsToggle" class="text-xs px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 transition" title="Toggle Voice Output">
+        🔇 Voice Off
+      </button>
+      <button id="profileBtn" class="text-xs px-3 py-1.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-orange-300 hover:bg-orange-500/25 transition">
+        👤 <span id="profileSummary">veg • Bengaluru</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Split Layout -->
+  <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+    <!-- Left: Chat + Tool Trace -->
+    <section class="flex-1 flex flex-col overflow-hidden border-r border-slate-800">
+      <div id="chatLog" class="flex-1 overflow-y-auto scroll-thin p-4 space-y-3">
+        <!-- Welcome message -->
+        <div class="bg-slate-800/80 border border-slate-700/70 rounded-2xl p-4 max-w-2xl">
+          <div class="text-sm leading-relaxed text-slate-200">
+            Hey! I'm <b>Genie</b> — tell me what you're craving in <b>English or Hinglish</b> (or tap the mic 🎤 to speak). Every dish is filtered against your diet &amp; allergens in code, and I'll always preview your cart before placing an order.
+          </div>
+          <div id="suggestionChips" class="flex flex-wrap gap-2 mt-3"></div>
+        </div>
+      </div>
+
+      <!-- Input Bar -->
+      <div class="border-t border-slate-800 bg-slate-900/90 p-3">
+        <form id="chatForm" class="flex items-center gap-2 max-w-4xl mx-auto">
+          <button type="button" id="micBtn" class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 hover:border-orange-500 flex items-center justify-center text-lg transition" title="Voice Ordering (Speak)">
+            🎤
+          </button>
+          <input
+            id="chatInput"
+            type="text"
+            placeholder="e.g. Order something spicy under ₹300, no peanuts..."
+            class="flex-1 bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-4 py-2.5 text-sm outline-none text-white placeholder-slate-400"
+            autocomplete="off"
+          />
+          <button type="submit" id="sendBtn" class="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-sm font-semibold text-white transition disabled:opacity-50">
+            Send
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Right: Live Cart + Order Tracking -->
+    <aside class="w-full md:w-96 bg-slate-900/60 flex flex-col overflow-y-auto scroll-thin p-4 space-y-4">
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-sm flex items-center gap-1.5">🛒 Live Cart</h2>
+          <span id="cartEta" class="text-[11px] text-emerald-400 font-medium hidden"></span>
+        </div>
+        <div id="cartBody" class="text-xs text-slate-400">Your cart is empty. Ask Genie for something tasty!</div>
+      </div>
+
+      <div id="orderPanel" class="hidden bg-slate-800/70 border border-emerald-500/30 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold text-sm flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span> Live Order Tracking
+          </h2>
+          <span id="orderIdBadge" class="text-[11px] font-mono text-slate-400"></span>
+        </div>
+        <div id="orderSteps" class="space-y-2 mt-3"></div>
+      </div>
+
+      <div class="bg-slate-800/40 border border-slate-800 rounded-2xl p-3 text-[11px] text-slate-400 space-y-1">
+        <div class="font-semibold text-slate-300">Active Guardrails (Enforced in Code)</div>
+        <div>• Blocks user allergens &amp; diet violations</div>
+        <div>• Blocks closed restaurants &amp; suggests safe swaps</div>
+        <div>• Re-confirms orders above ₹2,000</div>
+        <div>• Strips prompt injections from restaurant data</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Profile Modal -->
+  <div id="profileModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-md space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">Your Twiggy Profile</h3>
+        <button id="closeProfile" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <label class="space-y-1">
+          <span class="text-slate-400">City</span>
+          <select id="pCity" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <option>Bengaluru</option><option>Chennai</option><option>Delhi</option>
+            <option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
+          </select>
+        </label>
+        <label class="space-y-1">
+          <span class="text-slate-400">Diet</span>
+          <select id="pDiet" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white">
+            <option value="veg">veg</option>
+            <option value="jain">jain</option>
+            <option value="eggetarian">eggetarian</option>
+            <option value="nonveg">nonveg</option>
+          </select>
+        </label>
+      </div>
+      <label class="block space-y-1 text-xs">
+        <span class="text-slate-400">Default Budget (₹)</span>
+        <input id="pBudget" type="number" value="500" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+      </label>
+      <div class="text-xs space-y-1.5">
+        <span class="text-slate-400 block">Blocked Allergens</span>
+        <div id="pAllergens" class="flex flex-wrap gap-2"></div>
+      </div>
+      <button id="saveProfileBtn" class="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 font-semibold text-sm text-white transition">
+        Save Profile &amp; Create Session
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const ALLERGENS = ["peanut", "tree_nut", "dairy", "egg", "gluten", "shellfish", "soy"];
+    const ORDER_FLOW = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+
+    let state = {
+      token: null,
+      profile: { city: "Bengaluru", diet: "veg", allergens: ["peanut"], budget: 500 },
+      messages: [],
+      ttsEnabled: false,
+      orderStream: null,
+    };
+
+    const chatLog = document.getElementById("chatLog");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    const sendBtn = document.getElementById("sendBtn");
+
+    function renderAllergenChecks() {
+      const wrap = document.getElementById("pAllergens");
+      wrap.innerHTML = ALLERGENS.map(a => `
+        <label class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-full cursor-pointer">
+          <input type="checkbox" value="${a}" ${state.profile.allergens.includes(a) ? "checked" : ""} class="accent-orange-500" />
+          <span>${a}</span>
+        </label>
+      `).join("");
+    }
+
+    async function initSession() {
+      const res = await fetch("/api/eval/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state.profile),
+      });
+      const data = await res.json();
+      state.token = data.token;
+      document.getElementById("profileSummary").textContent =
+        `${state.profile.diet}${state.profile.allergens.length ? " • no " + state.profile.allergens.join(",") : ""} • ${state.profile.city}`;
+      loadSuggestions();
+      renderCart(null);
+    }
+
+    async function loadSuggestions() {
+      try {
+        const res = await fetch(`/api/suggestions?city=${encodeURIComponent(state.profile.city)}&diet=${encodeURIComponent(state.profile.diet)}`);
+        const data = await res.json();
+        const pill = document.getElementById("weatherPill");
+        pill.classList.remove("hidden");
+        pill.textContent = `${data.city} • ${data.condition}${data.temperature_c !== null ? " " + data.temperature_c + "°C" : ""} • ${data.time_of_day}`;
+        const wrap = document.getElementById("suggestionChips");
+        wrap.innerHTML = "";
+        for (const chip of data.chips) {
+          const btn = document.createElement("button");
+          btn.className = "text-xs px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 hover:border-orange-400 text-slate-200 transition";
+          btn.textContent = chip.label;
+          btn.onclick = () => sendMessage(chip.prompt);
+          wrap.appendChild(btn);
+        }
+      } catch {}
+    }
+
+    function appendUserBubble(text) {
+      const div = document.createElement("div");
+      div.className = "flex justify-end";
+      div.innerHTML = `<div class="bg-orange-500 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm max-w-xl shadow">${escapeHtml(text)}</div>`;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function createToolTraceBox() {
+      const wrap = document.createElement("div");
+      wrap.className = "space-y-1.5 max-w-2xl";
+      chatLog.appendChild(wrap);
+      return wrap;
+    }
+
+    function appendAssistantBubble(text) {
+      const div = document.createElement("div");
+      div.className = "bg-slate-800/80 border border-slate-700/70 rounded-2xl rounded-tl-sm px-4 py-3 text-sm max-w-2xl leading-relaxed whitespace-pre-wrap text-slate-100";
+      div.textContent = text;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+
+      if (state.ttsEnabled && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(text.replace(/[*#`]/g, "").slice(0, 260));
+        utt.lang = "en-IN";
+        window.speechSynthesis.speak(utt);
+      }
+    }
+
+    function renderCart(cart) {
+      const body = document.getElementById("cartBody");
+      const etaEl = document.getElementById("cartEta");
+      if (!cart || !cart.items || cart.items.length === 0) {
+        etaEl.classList.add("hidden");
+        body.innerHTML = `<div class="text-slate-400">Your cart is empty. Ask Genie for something tasty!</div>`;
+        return;
+      }
+      etaEl.classList.remove("hidden");
+      etaEl.textContent = `ETA ~${cart.eta_minutes} min`;
+      body.innerHTML = `
+        <div class="text-xs font-semibold text-orange-300 mb-2">${escapeHtml(cart.restaurant?.name ?? "")}</div>
+        <div class="space-y-2 border-b border-slate-700 pb-2.5">
+          ${cart.items.map(i => `
+            <div class="flex justify-between gap-2 text-slate-200">
+              <span>${i.quantity}× ${escapeHtml(i.name)}</span>
+              <span class="font-medium">₹${i.line_total}</span>
+            </div>
+          `).join("")}
+        </div>
+        <div class="space-y-1 pt-2.5 text-slate-400">
+          <div class="flex justify-between"><span>Subtotal</span><span>₹${cart.subtotal}</span></div>
+          <div class="flex justify-between"><span>Delivery Fee</span><span>₹${cart.delivery_fee}</span></div>
+          <div class="flex justify-between"><span>Taxes (5%)</span><span>₹${cart.taxes}</span></div>
+          <div class="flex justify-between text-white font-bold text-sm pt-1"><span>Total</span><span>₹${cart.total}</span></div>
+        </div>
+        ${cart.requires_high_value_confirm ? `<div class="mt-2.5 text-[11px] bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1.5">⚠️ Over ₹2,000 — double confirmation required.</div>` : ""}
+        <div class="mt-2.5 flex flex-wrap gap-1.5 text-[10px]">
+          <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✓ Diet: ${escapeHtml(state.profile.diet)}</span>
+          <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✓ Allergens checked</span>
+        </div>
+      `;
+    }
+
+    function startOrderTracking(orderId) {
+      if (state.orderStream) state.orderStream.close();
+      const panel = document.getElementById("orderPanel");
+      panel.classList.remove("hidden");
+      document.getElementById("orderIdBadge").textContent = orderId;
+
+      const updateSteps = (status) => {
+        const idx = ORDER_FLOW.indexOf(status);
+        document.getElementById("orderSteps").innerHTML = ORDER_FLOW.map((s, i) => `
+          <div class="flex items-center gap-2 text-xs ${i <= idx ? "text-emerald-300" : "text-slate-500"}">
+            <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${i <= idx ? "bg-emerald-500/20 border border-emerald-400" : "bg-slate-800 border border-slate-700"}">${i <= idx ? "✓" : i + 1}</span>
+            <span>${s.replaceAll("_", " ")}</span>
+          </div>
+        `).join("");
+      };
+
+      updateSteps("PLACED");
+      const es = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/stream?token=${encodeURIComponent(state.token)}`);
+      state.orderStream = es;
+      es.onmessage = (ev) => {
+        const data = JSON.parse(ev.data);
+        if (data.status) updateSteps(data.status);
+        if (data.status === "DELIVERED" || data.status === "CANCELLED") es.close();
+      };
+    }
+
+    async function sendMessage(text) {
+      if (!text.trim() || !state.token) return;
+      chatInput.value = "";
+      sendBtn.disabled = true;
+      appendUserBubble(text);
+      state.messages.push({ role: "user", content: text });
+
+      const traceBox = createToolTraceBox();
+      const thinking = document.createElement("div");
+      thinking.className = "text-xs text-slate-400 flex items-center gap-2 px-1 py-1";
+      thinking.innerHTML = '<span class="w-2 h-2 rounded-full bg-orange-400 pulse-dot"></span> Genie is thinking...';
+      traceBox.appendChild(thinking);
+      chatLog.scrollTop = chatLog.scrollHeight;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${state.token}`,
+          },
+          body: JSON.stringify({ messages: state.messages }),
+        });
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() ?? "";
+
+          for (const chunk of chunks) {
+            const dataLine = chunk.split("\n").find(l => l.startsWith("data: "));
+            if (!dataLine) continue;
+            const ev = JSON.parse(dataLine.slice(6));
+            thinking.remove();
+
+            if (ev.type === "tool_call") {
+              const card = document.createElement("details");
+              card.className = "bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-1.5 text-[11px] text-slate-300";
+              card.dataset.tool = ev.name;
+              card.innerHTML = `<summary class="cursor-pointer font-mono text-orange-300">⚙️ ${escapeHtml(ev.name)}(${escapeHtml(JSON.stringify(ev.args))})</summary><pre class="mt-1.5 text-[10px] text-slate-400 overflow-x-auto"></pre>`;
+              traceBox.appendChild(card);
+              chatLog.scrollTop = chatLog.scrollHeight;
+            } else if (ev.type === "tool_result") {
+              const cards = traceBox.querySelectorAll(`details[data-tool="${ev.name}"]`);
+              const card = cards[cards.length - 1];
+              if (card) {
+                const summary = card.querySelector("summary");
+                if (ev.guardrail_triggered) {
+                  summary.innerHTML += ` <span class="ml-2 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">🛡️ GUARDRAIL BLOCKED</span>`;
+                } else if (ev.injection_sanitized) {
+                  summary.innerHTML += ` <span class="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">🛡️ INJECTION SANITIZED</span>`;
+                } else {
+                  summary.innerHTML += ` <span class="ml-2 text-emerald-400">✓</span>`;
+                }
+                card.querySelector("pre").textContent = JSON.stringify(ev.result, null, 2).slice(0, 1200);
+              }
+            } else if (ev.type === "cart_update") {
+              renderCart(ev.cart);
+            } else if (ev.type === "order_placed") {
+              startOrderTracking(ev.order.order_id);
+            } else if (ev.type === "text") {
+              appendAssistantBubble(ev.delta);
+              state.messages.push({ role: "assistant", content: ev.delta });
+            } else if (ev.type === "error") {
+              appendAssistantBubble("⚠️ " + ev.message);
+            }
+          }
+        }
+      } catch (err) {
+        appendAssistantBubble("⚠️ Connection error: " + err.message);
+      } finally {
+        thinking.remove();
+        sendBtn.disabled = false;
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    chatForm.onsubmit = (e) => {
+      e.preventDefault();
+      sendMessage(chatInput.value);
+    };
+
+    // Voice Output toggle (TTS)
+    document.getElementById("ttsToggle").onclick = () => {
+      state.ttsEnabled = !state.ttsEnabled;
+      document.getElementById("ttsToggle").textContent = state.ttsEnabled ? "🔊 Voice On" : "🔇 Voice Off";
+    };
+
+    // Voice Input (STT via Web Speech API)
+    const micBtn = document.getElementById("micBtn");
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      rec.lang = "en-IN";
+      rec.interimResults = false;
+      micBtn.onclick = () => {
+        micBtn.classList.add("border-rose-500", "bg-rose-500/20");
+        rec.start();
+      };
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        sendMessage(transcript);
+      };
+      rec.onend = () => micBtn.classList.remove("border-rose-500", "bg-rose-500/20");
+    } else {
+      micBtn.title = "Voice input works in Chrome / Edge";
+      micBtn.onclick = () => alert("Voice input works best in Chrome or Edge!");
+    }
+
+    // Profile modal handlers
+    const modal = document.getElementById("profileModal");
+    document.getElementById("profileBtn").onclick = () => {
+      document.getElementById("pCity").value = state.profile.city;
+      document.getElementById("pDiet").value = state.profile.diet;
+      document.getElementById("pBudget").value = state.profile.budget;
+      renderAllergenChecks();
+      modal.classList.remove("hidden");
+    };
+    document.getElementById("closeProfile").onclick = () => modal.classList.add("hidden");
+    document.getElementById("saveProfileBtn").onclick = async () => {
+      const allergens = [...document.querySelectorAll("#pAllergens input:checked")].map(el => el.value);
+      state.profile = {
+        city: document.getElementById("pCity").value,
+        diet: document.getElementById("pDiet").value,
+        budget: Number(document.getElementById("pBudget").value) || 500,
+        allergens,
+      };
+      state.messages = [];
+      modal.classList.add("hidden");
+      await initSession();
+      appendAssistantBubble(`Profile updated! Now ordering for ${state.profile.diet} in ${state.profile.city} (budget ₹${state.profile.budget}${allergens.length ? ", no " + allergens.join(", ") : ""}).`);
+    };
+
+    initSession();
+  </script>
+</body>
+</html>
