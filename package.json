@@ -8,7 +8,8 @@
     "db:seed": "tsx apps/api/src/db/seed.ts",
     "dev:api": "tsx watch apps/api/src/server.ts",
     "start:api": "tsx apps/api/src/server.ts",
-    "test:smoke": "tsx apps/api/src/smoke-test.ts"
+    "test:smoke": "tsx apps/api/src/smoke-test.ts",
+    "eval": "tsx apps/api/src/eval.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",

@@ -219,7 +219,7 @@
     function appendAssistantBubble(text) {
       const div = document.createElement("div");
       div.className = "bg-slate-800/80 border border-slate-700/70 rounded-2xl rounded-tl-sm px-4 py-3 text-sm max-w-2xl leading-relaxed whitespace-pre-wrap text-slate-100";
-      div.textContent = text;
+      div.innerHTML = escapeHtml(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
       chatLog.appendChild(div);
       chatLog.scrollTop = chatLog.scrollHeight;
 
