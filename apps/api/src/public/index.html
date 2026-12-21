@@ -106,8 +106,20 @@
   <div id="profileModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-md space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="font-bold text-base">Your Twiggy Profile</h3>
+        <h3 class="font-bold text-base">Account &amp; Profile</h3>
         <button id="closeProfile" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+      <div class="grid grid-cols-3 gap-1 bg-slate-800 p-1 rounded-xl text-xs">
+        <button type="button" data-auth-tab="guest" class="auth-tab py-1.5 rounded-lg bg-orange-500 text-white font-medium">Quick Profile</button>
+        <button type="button" data-auth-tab="signup" class="auth-tab py-1.5 rounded-lg text-slate-300">Sign Up</button>
+        <button type="button" data-auth-tab="login" class="auth-tab py-1.5 rounded-lg text-slate-300">Log In</button>
+      </div>
+      <div id="authFields" class="hidden space-y-2 text-xs">
+        <input id="pName" type="text" placeholder="Full Name (for Sign Up)" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+        <input id="pEmail" type="email" placeholder="Email address" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+        <input id="pPassword" type="password" placeholder="Password (min 6 chars)" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+        <input id="pAddress" type="text" placeholder="Delivery Address (e.g. Indiranagar, Bengaluru)" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-white" />
+        <div id="authError" class="hidden text-rose-300 text-[11px]"></div>
       </div>
       <div class="grid grid-cols-2 gap-3 text-xs">
         <label class="space-y-1">
@@ -419,14 +431,66 @@
       modal.classList.remove("hidden");
     };
     document.getElementById("closeProfile").onclick = () => modal.classList.add("hidden");
-    document.getElementById("saveProfileBtn").onclick = async () => {
-      const allergens = [...document.querySelectorAll("#pAllergens input:checked")].map(el => el.value);
-      state.profile = {
-        city: document.getElementById("pCity").value,
-        diet: document.getElementById("pDiet").value,
-        budget: Number(document.getElementById("pBudget").value) || 500,
-        allergens,
+    let authTab = "guest";
+    document.querySelectorAll(".auth-tab").forEach(btn => {
+      btn.onclick = () => {
+        authTab = btn.dataset.authTab;
+        document.querySelectorAll(".auth-tab").forEach(b => {
+          b.className = b === btn
+            ? "auth-tab py-1.5 rounded-lg bg-orange-500 text-white font-medium"
+            : "auth-tab py-1.5 rounded-lg text-slate-300";
+        });
+        document.getElementById("authFields").classList.toggle("hidden", authTab === "guest");
+        document.getElementById("pName").classList.toggle("hidden", authTab === "login");
+        document.getElementById("pAddress").classList.toggle("hidden", authTab === "login");
+        document.getElementById("authError").classList.add("hidden");
       };
+    });
+
+    document.getElementById("saveProfileBtn").onclick = async () => {
+      const errEl = document.getElementById("authError");
+      errEl.classList.add("hidden");
+      const allergens = [...document.querySelectorAll("#pAllergens input:checked")].map(el => el.value);
+      const city = document.getElementById("pCity").value;
+      const diet = document.getElementById("pDiet").value;
+      const budget = Number(document.getElementById("pBudget").value) || 500;
+
+      if (authTab === "signup" || authTab === "login") {
+        const email = document.getElementById("pEmail").value.trim();
+        const password = document.getElementById("pPassword").value;
+        const name = document.getElementById("pName").value.trim() || "Twiggy User";
+        const address = document.getElementById("pAddress").value.trim() || `MG Road, ${city}`;
+        const endpoint = authTab === "signup" ? "/api/auth/signup" : "/api/auth/login";
+        const payload = authTab === "signup"
+          ? { email, password, name, city, address, diet, allergens, default_budget: budget }
+          : { email, password };
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || "Authentication failed.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        state.token = data.token;
+        state.profile = {
+          city: data.user.city,
+          diet: data.user.diet,
+          budget: data.user.defaultBudget,
+          allergens: data.user.allergens || [],
+        };
+        state.messages = [];
+        document.getElementById("profileSummary").textContent = `${data.user.name} • ${state.profile.diet} • ${state.profile.city}`;
+        modal.classList.add("hidden");
+        loadSuggestions();
+        appendAssistantBubble(`Welcome ${data.user.name}! Signed in securely as ${state.profile.diet} in ${state.profile.city}.`);
+        return;
+      }
+
+      state.profile = { city, diet, budget, allergens };
       state.messages = [];
       modal.classList.add("hidden");
       await initSession();

@@ -735,3 +735,135 @@ export async function cancelOrder(user: AuthUser, orderId: string, reason?: stri
 
   return { ok: true, order_id: orderId, status: "CANCELLED" };
 }
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, stored: string | null): boolean {
+  if (!stored || !stored.includes(":")) return false;
+  const [salt, keyHex] = stored.split(":");
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(keyHex, "hex");
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+export async function signupUser(input: {
+  email: string;
+  password: string;
+  name: string;
+  city: string;
+  address: string;
+  diet: DietType;
+  allergens: string[];
+  default_budget: number;
+}) {
+  const email = input.email.trim().toLowerCase();
+  const existing = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(eq(schema.users.email, email))
+    .limit(1);
+
+  if (existing.length > 0) {
+    return { ok: false as const, error: "An account with this email already exists." };
+  }
+
+  const cityKey = (input.city in CITY_DEFAULT_COORDS ? input.city : "Bengaluru") as City;
+  const coords = CITY_DEFAULT_COORDS[cityKey];
+  const userId = `usr_${crypto.randomUUID().slice(0, 12)}`;
+  const token = `twg_${crypto.randomBytes(24).toString("hex")}`;
+
+  await db.insert(schema.users).values({
+    id: userId,
+    email,
+    passwordHash: hashPassword(input.password),
+    name: input.name.trim(),
+    city: input.city,
+    address: input.address.trim() || `MG Road, ${input.city}`,
+    lat: coords.lat,
+    lng: coords.lng,
+    diet: input.diet,
+    allergens: input.allergens ?? [],
+    defaultBudget: input.default_budget ?? 500,
+    isEvalUser: false,
+  });
+
+  await db.insert(schema.authTokens).values({
+    token,
+    userId,
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  });
+
+  const user = await getUserByToken(token);
+  return { ok: true as const, token, user };
+}
+
+export async function loginUser(input: { email: string; password: string }) {
+  const email = input.email.trim().toLowerCase();
+  const [row] = await db
+    .select()
+    .from(schema.users)
+    .where(eq(schema.users.email, email))
+    .limit(1);
+
+  if (!row || !verifyPassword(input.password, row.passwordHash)) {
+    return { ok: false as const, error: "Invalid email or password." };
+  }
+
+  const token = `twg_${crypto.randomBytes(24).toString("hex")}`;
+  await db.insert(schema.authTokens).values({
+    token,
+    userId: row.id,
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  });
+
+  const user = await getUserByToken(token);
+  return { ok: true as const, token, user };
+}
+
+export async function updateUserProfile(
+  userId: string,
+  input: {
+    city?: string;
+    address?: string;
+    diet?: DietType;
+    allergens?: string[];
+    default_budget?: number;
+  }
+) {
+  const updates: Record<string, unknown> = {};
+  if (input.city) {
+    updates.city = input.city;
+    const cityKey = (input.city in CITY_DEFAULT_COORDS ? input.city : "Bengaluru") as City;
+    updates.lat = CITY_DEFAULT_COORDS[cityKey].lat;
+    updates.lng = CITY_DEFAULT_COORDS[cityKey].lng;
+  }
+  if (input.address) updates.address = input.address.trim();
+  if (input.diet) updates.diet = input.diet;
+  if (input.allergens) updates.allergens = input.allergens;
+  if (input.default_budget !== undefined) updates.defaultBudget = input.default_budget;
+
+  if (Object.keys(updates).length > 0) {
+    await db.update(schema.users).set(updates).where(eq(schema.users.id, userId));
+  }
+
+  const [row] = await db.select().from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+  return row
+    ? {
+        id: row.id,
+        email: row.email,
+        name: row.name,
+        city: row.city,
+        address: row.address,
+        lat: row.lat,
+        lng: row.lng,
+        diet: row.diet as DietType,
+        allergens: row.allergens ?? [],
+        defaultBudget: row.defaultBudget,
+      }
+    : null;
+}

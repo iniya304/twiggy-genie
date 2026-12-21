@@ -23,8 +23,11 @@ import {
   getUserByToken,
   placeOrder,
   previewOrder,
+  loginUser,
   searchRestaurants,
+  signupUser,
   trackOrder,
+  updateUserProfile,
   viewCart,
   type AuthUser,
 } from "./services/commerce";
@@ -81,6 +84,50 @@ async function requireAuth(c: any, next: () => Promise<void>) {
 }
 
 app.get("/api/auth/me", requireAuth, (c) => c.json(c.get("user")));
+
+// M1: Real Sign Up & Log In (scrypt password hashing)
+app.post("/api/auth/signup", async (c) => {
+  const body = await c.req.json();
+  if (!body?.email || !body?.password || String(body.password).length < 6) {
+    return c.json({ error: "Valid email and password (min 6 chars) are required." }, 400);
+  }
+  const res = await signupUser({
+    email: String(body.email),
+    password: String(body.password),
+    name: String(body.name ?? "Twiggy User"),
+    city: String(body.city ?? "Bengaluru"),
+    address: String(body.address ?? ""),
+    diet: (body.diet ?? "veg") as DietType,
+    allergens: Array.isArray(body.allergens) ? body.allergens : [],
+    default_budget: Number(body.default_budget ?? 500),
+  });
+  if (!res.ok) return c.json({ error: res.error }, 409);
+  return c.json({ token: res.token, user: res.user }, 201);
+});
+
+app.post("/api/auth/login", async (c) => {
+  const body = await c.req.json();
+  if (!body?.email || !body?.password) {
+    return c.json({ error: "Email and password are required." }, 400);
+  }
+  const res = await loginUser({ email: String(body.email), password: String(body.password) });
+  if (!res.ok) return c.json({ error: res.error }, 401);
+  return c.json({ token: res.token, user: res.user });
+});
+
+app.patch("/api/auth/profile", requireAuth, async (c) => {
+  const body = await c.req.json();
+  const updated = await updateUserProfile(c.get("user").id, {
+    city: body.city,
+    address: body.address,
+    diet: body.diet,
+    allergens: Array.isArray(body.allergens) ? body.allergens : undefined,
+    default_budget: body.default_budget !== undefined ? Number(body.default_budget) : undefined,
+  });
+  return c.json(updated);
+});
+
+
 
 // G1: Streaming Genie Chat over SSE with visible tool-call trace
 app.post("/api/chat", requireAuth, async (c) => {
@@ -188,7 +235,7 @@ app.post("/api/orders/:id/cancel", requireAuth, async (c) => {
 });
 
 const honoListener = getRequestListener(app.fetch);
-const port = Number(process.env.API_PORT ?? 3001);
+const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3001);
 
 const httpServer = http.createServer((req, res) => {
   const pathname = (req.url ?? "").split("?")[0];
