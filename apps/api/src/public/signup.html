@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Account — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: radial-gradient(circle at top, #1e293b 0%, #0f172a 60%, #020617 100%); color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-lg bg-slate-900/90 border border-slate-800 rounded-3xl p-7 md:p-8 shadow-2xl">
+    <a href="/" class="flex items-center justify-center gap-2.5 mb-5">
+      <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-2xl shadow-lg">🧞</div>
+      <div class="text-2xl font-extrabold">Twiggy <span class="text-orange-400">Genie</span></div>
+    </a>
+
+    <h1 class="text-xl font-bold text-center">Create your account</h1>
+    <p class="text-xs text-slate-400 text-center mt-1 mb-6">Tell us your food preferences so Genie keeps every order safe</p>
+
+    <form id="signupForm" class="space-y-3.5 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label class="block space-y-1">
+          <span class="text-slate-300 font-medium">Full Name</span>
+          <input id="name" type="text" required placeholder="e.g. Iniya Sharma" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </label>
+        <label class="block space-y-1">
+          <span class="text-slate-300 font-medium">Email Address</span>
+          <input id="email" type="email" required placeholder="you@example.com" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </label>
+      </div>
+
+      <label class="block space-y-1">
+        <span class="text-slate-300 font-medium">Password (min 6 characters)</span>
+        <input id="password" type="password" required minlength="6" placeholder="Create a password" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+      </label>
+
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block space-y-1">
+          <span class="text-slate-300 font-medium">City</span>
+          <select id="city" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+            <option>Bengaluru</option><option>Chennai</option><option>Delhi</option>
+            <option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
+          </select>
+        </label>
+        <label class="block space-y-1">
+          <span class="text-slate-300 font-medium">Diet</span>
+          <select id="diet" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+            <option value="veg">veg</option>
+            <option value="jain">jain</option>
+            <option value="eggetarian">eggetarian</option>
+            <option value="nonveg">nonveg</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <label class="col-span-2 block space-y-1">
+          <span class="text-slate-300 font-medium">Delivery Address</span>
+          <input id="address" type="text" required placeholder="Indiranagar, Bengaluru" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </label>
+        <label class="block space-y-1">
+          <span class="text-slate-300 font-medium">Budget (₹)</span>
+          <input id="budget" type="number" value="500" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none" />
+        </label>
+      </div>
+
+      <div class="space-y-1.5">
+        <span class="text-slate-300 font-medium block">Blocked Allergens (Optional)</span>
+        <div id="allergens" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div id="errBox" class="hidden text-xs bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-xl px-3.5 py-2"></div>
+
+      <button id="submitBtn" type="submit" class="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-sm font-bold text-white transition shadow-lg">
+        Create Account →
+      </button>
+    </form>
+
+    <div class="mt-5 text-center text-xs text-slate-400">
+      Already have an account?
+      <a href="/login" class="text-orange-400 hover:text-orange-300 font-semibold ml-1 underline underline-offset-2">
+        Log in
+      </a>
+    </div>
+  </div>
+
+  <script>
+    const ALLERGENS = ["peanut", "tree_nut", "dairy", "egg", "gluten", "shellfish", "soy"];
+    document.getElementById("allergens").innerHTML = ALLERGENS.map(a => `
+      <label class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-full cursor-pointer text-[11px]">
+        <input type="checkbox" value="${a}" class="accent-orange-500" />
+        <span>${a}</span>
+      </label>
+    `).join("");
+
+    const errBox = document.getElementById("errBox");
+    const submitBtn = document.getElementById("submitBtn");
+
+    document.getElementById("signupForm").onsubmit = async (e) => {
+      e.preventDefault();
+      errBox.classList.add("hidden");
+      submitBtn.disabled = true;
+
+      try {
+        const email = document.getElementById("email").value.trim();
+        const res = await fetch("/api/auth/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: document.getElementById("name").value.trim(),
+            email,
+            password: document.getElementById("password").value,
+            city: document.getElementById("city").value,
+            diet: document.getElementById("diet").value,
+            address: document.getElementById("address").value.trim(),
+            default_budget: Number(document.getElementById("budget").value) || 500,
+            allergens: [...document.querySelectorAll("#allergens input:checked")].map(el => el.value),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.textContent = data.error || "Could not create account.";
+          errBox.classList.remove("hidden");
+          submitBtn.disabled = false;
+          return;
+        }
+        // Redirect cleanly to Login so user signs in with their newly created account
+        window.location.href = `/login?created=1&email=${encodeURIComponent(email)}`;
+      } catch (err) {
+        errBox.textContent = "Network error: " + err.message;
+        errBox.classList.remove("hidden");
+        submitBtn.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>

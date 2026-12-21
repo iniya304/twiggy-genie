@@ -520,7 +520,7 @@
             authNavBtn.onclick = () => {
               localStorage.removeItem("twiggy_token");
               localStorage.removeItem("twiggy_user");
-              window.location.href = "/auth";
+              window.location.href = "/login";
             };
             loadSuggestions();
             renderCart(null);
@@ -530,7 +530,7 @@
         localStorage.removeItem("twiggy_token");
       }
       authNavBtn.textContent = "Sign In";
-      authNavBtn.onclick = () => { window.location.href = "/auth"; };
+      authNavBtn.onclick = () => { window.location.href = "/login"; };
       await initSession();
     }
     boot();

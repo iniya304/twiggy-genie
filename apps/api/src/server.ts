@@ -37,16 +37,19 @@ import { handleMcpHttpRequest } from "./mcp";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const indexHtml = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
-const authHtml = fs.readFileSync(path.join(__dirname, "public/auth.html"), "utf8");
+const splashHtml = fs.readFileSync(path.join(__dirname, "public/splash.html"), "utf8");
+const loginHtml = fs.readFileSync(path.join(__dirname, "public/login.html"), "utf8");
+const signupHtml = fs.readFileSync(path.join(__dirname, "public/signup.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
 
 // Serve Genie Web App at /
-app.get("/", (c) => c.html(indexHtml));
-app.get("/auth", (c) => c.html(authHtml));
-app.get("/login", (c) => c.html(authHtml));
-app.get("/signup", (c) => c.html(authHtml));
+app.get("/", (c) => c.html(splashHtml));
+app.get("/login", (c) => c.html(loginHtml));
+app.get("/auth", (c) => c.html(loginHtml));
+app.get("/signup", (c) => c.html(signupHtml));
+app.get("/app", (c) => c.html(indexHtml));
 
 app.get("/health", (c) =>
   c.json({

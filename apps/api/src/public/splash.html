@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: radial-gradient(circle at 50% 45%, #1e293b 0%, #0f172a 55%, #020617 100%);
+      color: #f8fafc;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    .glow {
+      box-shadow: 0 0 60px rgba(249, 115, 22, 0.35), 0 0 120px rgba(244, 63, 94, 0.18);
+    }
+    .float {
+      animation: float 3.2s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    .fade-out {
+      opacity: 0;
+      transform: scale(1.03);
+      transition: all 0.35s ease;
+    }
+  </style>
+</head>
+<body id="splash" class="h-screen w-screen flex flex-col items-center justify-center cursor-pointer select-none overflow-hidden px-4">
+  <div class="flex flex-col items-center text-center">
+    <div class="float glow w-28 h-28 md:w-32 md:h-32 rounded-[2rem] bg-gradient-to-br from-orange-500 via-orange-500 to-rose-500 flex items-center justify-center text-6xl md:text-7xl mb-7 border border-orange-300/30">
+      🧞
+    </div>
+    <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight">
+      Twiggy <span class="text-orange-400">Genie</span>
+    </h1>
+    <p class="text-slate-400 text-sm md:text-base mt-2.5 max-w-sm">
+      AI-powered food ordering • Safe every single time
+    </p>
+
+    <div class="mt-12 inline-flex items-center gap-2 text-xs md:text-sm text-orange-300/90 bg-orange-500/10 border border-orange-500/25 px-5 py-2.5 rounded-full animate-pulse">
+      <span>Tap anywhere to continue</span>
+      <span>→</span>
+    </div>
+  </div>
+
+  <script>
+    const splash = document.getElementById("splash");
+    let navigating = false;
+
+    function goNext() {
+      if (navigating) return;
+      navigating = true;
+      splash.classList.add("fade-out");
+      const token = localStorage.getItem("twiggy_token");
+      setTimeout(() => {
+        window.location.href = token ? "/app" : "/login";
+      }, 300);
+    }
+
+    splash.addEventListener("click", goNext);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") goNext();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log In — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: radial-gradient(circle at top, #1e293b 0%, #0f172a 60%, #020617 100%); color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-7 md:p-8 shadow-2xl">
+    <a href="/" class="flex items-center justify-center gap-2.5 mb-6 group">
+      <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-2xl shadow-lg">🧞</div>
+      <div class="text-2xl font-extrabold">Twiggy <span class="text-orange-400">Genie</span></div>
+    </a>
+
+    <h1 class="text-xl font-bold text-center">Welcome back</h1>
+    <p class="text-xs text-slate-400 text-center mt-1 mb-6">Log in to start ordering with Genie</p>
+
+    <div id="createdBanner" class="hidden mb-4 text-xs bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 rounded-xl px-3.5 py-2.5 text-center">
+      ✓ Account created! Please log in with your new email and password.
+    </div>
+
+    <form id="loginForm" class="space-y-4 text-xs">
+      <label class="block space-y-1.5">
+        <span class="text-slate-300 font-medium">Email Address</span>
+        <input id="email" type="email" required placeholder="you@example.com" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+      </label>
+
+      <label class="block space-y-1.5">
+        <span class="text-slate-300 font-medium">Password</span>
+        <input id="password" type="password" required placeholder="Enter your password" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+      </label>
+
+      <div id="errBox" class="hidden text-xs bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-xl px-3.5 py-2"></div>
+
+      <button id="submitBtn" type="submit" class="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-sm font-bold text-white transition shadow-lg">
+        Log In →
+      </button>
+    </form>
+
+    <div class="mt-5 text-center text-xs text-slate-400">
+      New to Twiggy Genie?
+      <a href="/signup" class="text-orange-400 hover:text-orange-300 font-semibold ml-1 underline underline-offset-2">
+        Create an account
+      </a>
+    </div>
+
+    <div class="relative my-5 text-center text-[11px] text-slate-500">
+      <span class="bg-slate-900 px-3 relative z-10">or</span>
+      <div class="border-t border-slate-800 absolute inset-x-0 top-1/2"></div>
+    </div>
+
+    <button id="guestBtn" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+      Continue as Guest
+    </button>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("created") === "1") {
+      document.getElementById("createdBanner").classList.remove("hidden");
+    }
+    if (params.get("email")) {
+      document.getElementById("email").value = params.get("email");
+    }
+
+    const errBox = document.getElementById("errBox");
+    const submitBtn = document.getElementById("submitBtn");
+
+    document.getElementById("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      errBox.classList.add("hidden");
+      submitBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("email").value.trim(),
+            password: document.getElementById("password").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.textContent = data.error || "Invalid email or password.";
+          errBox.classList.remove("hidden");
+          submitBtn.disabled = false;
+          return;
+        }
+        localStorage.setItem("twiggy_token", data.token);
+        localStorage.setItem("twiggy_user", JSON.stringify(data.user));
+        window.location.href = "/app";
+      } catch (err) {
+        errBox.textContent = "Network error: " + err.message;
+        errBox.classList.remove("hidden");
+        submitBtn.disabled = false;
+      }
+    };
+
+    document.getElementById("guestBtn").onclick = () => {
+      localStorage.removeItem("twiggy_token");
+      localStorage.removeItem("twiggy_user");
+      window.location.href = "/app?guest=1";
+    };
+  </script>
+</body>
+</html>
