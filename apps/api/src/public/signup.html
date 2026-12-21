@@ -79,6 +79,23 @@
       </button>
     </form>
 
+
+    <!-- Step 2: Security Verification (6-digit OTP) -->
+    <div id="otpModal" class="hidden mt-5 p-4 rounded-2xl bg-slate-800/90 border border-orange-500/40 space-y-3 text-xs">
+      <div class="font-semibold text-sm text-white flex items-center gap-2">🔐 Verify your email</div>
+      <div class="text-slate-300 leading-relaxed">
+        We generated a 6-digit security code for <b id="otpEmailLabel" class="text-orange-300"></b>.
+      </div>
+      <div class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 rounded-xl px-3 py-2 text-center">
+        Demo Mode Code: <b id="demoOtpDisplay" class="font-mono text-base tracking-widest ml-1"></b>
+      </div>
+      <input id="otpInput" type="text" maxlength="6" placeholder="Enter 6-digit code" class="w-full bg-slate-900 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-center text-base font-mono tracking-widest text-white outline-none" />
+      <div id="otpErr" class="hidden text-rose-300 text-[11px]"></div>
+      <button id="verifyOtpBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white transition">
+        Verify &amp; Finish Account →
+      </button>
+    </div>
+
     <div class="mt-5 text-center text-xs text-slate-400">
       Already have an account?
       <a href="/login" class="text-orange-400 hover:text-orange-300 font-semibold ml-1 underline underline-offset-2">
@@ -106,34 +123,78 @@
 
       try {
         const email = document.getElementById("email").value.trim();
-        const res = await fetch("/api/auth/signup", {
+        // Step 1: Request 6-digit security verification OTP
+        const otpRes = await fetch("/api/auth/send-otp", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: document.getElementById("name").value.trim(),
-            email,
-            password: document.getElementById("password").value,
-            city: document.getElementById("city").value,
-            diet: document.getElementById("diet").value,
-            address: document.getElementById("address").value.trim(),
-            default_budget: Number(document.getElementById("budget").value) || 500,
-            allergens: [...document.querySelectorAll("#allergens input:checked")].map(el => el.value),
-          }),
+          body: JSON.stringify({ email }),
         });
-        const data = await res.json();
-        if (!res.ok) {
-          errBox.textContent = data.error || "Could not create account.";
+        const otpData = await otpRes.json();
+        if (!otpRes.ok) {
+          errBox.textContent = otpData.error || "Could not send verification code.";
           errBox.classList.remove("hidden");
           submitBtn.disabled = false;
           return;
         }
-        // Redirect cleanly to Login so user signs in with their newly created account
-        window.location.href = `/login?created=1&email=${encodeURIComponent(email)}`;
+
+        window._pendingSignup = {
+          name: document.getElementById("name").value.trim(),
+          email,
+          password: document.getElementById("password").value,
+          city: document.getElementById("city").value,
+          diet: document.getElementById("diet").value,
+          address: document.getElementById("address").value.trim(),
+          default_budget: Number(document.getElementById("budget").value) || 500,
+          allergens: [...document.querySelectorAll("#allergens input:checked")].map(el => el.value),
+        };
+
+        document.getElementById("signupForm").classList.add("hidden");
+        document.getElementById("otpEmailLabel").textContent = email;
+        document.getElementById("demoOtpDisplay").textContent = otpData.demo_otp;
+        document.getElementById("otpModal").classList.remove("hidden");
+        submitBtn.disabled = false;
       } catch (err) {
         errBox.textContent = "Network error: " + err.message;
         errBox.classList.remove("hidden");
         submitBtn.disabled = false;
       }
+    };
+
+    document.getElementById("verifyOtpBtn").onclick = async () => {
+      const otpErr = document.getElementById("otpErr");
+      otpErr.classList.add("hidden");
+      const btn = document.getElementById("verifyOtpBtn");
+      btn.disabled = true;
+      const code = document.getElementById("otpInput").value.trim();
+      const pending = window._pendingSignup;
+
+      const vRes = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: pending.email, code }),
+      });
+      const vData = await vRes.json();
+      if (!vRes.ok) {
+        otpErr.textContent = vData.error || "Invalid code.";
+        otpErr.classList.remove("hidden");
+        btn.disabled = false;
+        return;
+      }
+
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pending),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        otpErr.textContent = data.error || "Could not create account.";
+        otpErr.classList.remove("hidden");
+        btn.disabled = false;
+        return;
+      }
+
+      window.location.href = `/login?created=1&email=${encodeURIComponent(pending.email)}`;
     };
   </script>
 </body>
