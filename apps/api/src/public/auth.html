@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+  <div class="w-full max-w-5xl grid md:grid-cols-2 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl bg-slate-900/90">
+    <!-- Left Brand Hero -->
+    <div class="p-8 md:p-10 bg-gradient-to-br from-orange-600/20 via-rose-600/10 to-slate-900 border-b md:border-b-0 md:border-r border-slate-800 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-3 mb-8">
+          <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-2xl shadow-lg">🧞</div>
+          <div>
+            <div class="text-xl font-bold leading-tight">Twiggy <span class="text-orange-400">Genie</span></div>
+            <div class="text-xs text-slate-400">AI-Native Food Ordering • MCP Powered</div>
+          </div>
+        </div>
+        <h1 class="text-3xl font-bold leading-snug mb-3">
+          Order smarter.<br /><span class="text-orange-400">Safe every single time.</span>
+        </h1>
+        <p class="text-sm text-slate-300 leading-relaxed mb-6">
+          Chat in English or Hinglish, speak with your voice, and let Genie handle your diet, allergens, budget, and live order tracking automatically.
+        </p>
+        <div class="space-y-2.5 text-xs text-slate-300">
+          <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span> 120 restaurants &amp; 3,000 dishes across 6 Indian cities</div>
+          <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span> Hard allergen, diet &amp; ₹2,000 guardrails enforced in code</div>
+          <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span> Prompt-injection sanitizer verified 8/8 on live traps</div>
+          <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span> Remote Streamable HTTP MCP server at <code class="text-orange-300">/mcp</code></div>
+        </div>
+      </div>
+      <div class="mt-8 text-[11px] text-slate-500">India AI Open • Round 2 Submission</div>
+    </div>
+
+    <!-- Right Auth Form -->
+    <div class="p-8 md:p-10 flex flex-col justify-center">
+      <div class="grid grid-cols-2 gap-1 bg-slate-800 p-1 rounded-xl text-sm mb-6">
+        <button id="tabLogin" type="button" class="py-2 rounded-lg bg-orange-500 text-white font-semibold transition">Log In</button>
+        <button id="tabSignup" type="button" class="py-2 rounded-lg text-slate-300 hover:text-white transition">Create Account</button>
+      </div>
+
+      <form id="authForm" class="space-y-3.5 text-xs">
+        <div id="signupOnlyTop" class="hidden space-y-3.5">
+          <label class="block space-y-1">
+            <span class="text-slate-400">Full Name</span>
+            <input id="fName" type="text" placeholder="e.g. Iniya Sharma" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          </label>
+        </div>
+
+        <label class="block space-y-1">
+          <span class="text-slate-400">Email Address</span>
+          <input id="fEmail" type="email" required placeholder="you@example.com" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </label>
+
+        <label class="block space-y-1">
+          <span class="text-slate-400">Password</span>
+          <input id="fPassword" type="password" required minlength="6" placeholder="Min 6 characters" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+        </label>
+
+        <div id="signupOnlyBottom" class="hidden space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block space-y-1">
+              <span class="text-slate-400">City</span>
+              <select id="fCity" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+                <option>Bengaluru</option><option>Chennai</option><option>Delhi</option>
+                <option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
+              </select>
+            </label>
+            <label class="block space-y-1">
+              <span class="text-slate-400">Diet</span>
+              <select id="fDiet" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+                <option value="veg">veg</option>
+                <option value="jain">jain</option>
+                <option value="eggetarian">eggetarian</option>
+                <option value="nonveg">nonveg</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <label class="col-span-2 block space-y-1">
+              <span class="text-slate-400">Delivery Address</span>
+              <input id="fAddress" type="text" placeholder="Indiranagar, Bengaluru" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none" />
+            </label>
+            <label class="block space-y-1">
+              <span class="text-slate-400">Budget (₹)</span>
+              <input id="fBudget" type="number" value="500" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none" />
+            </label>
+          </div>
+
+          <div class="space-y-1.5">
+            <span class="text-slate-400 block">Blocked Allergens (Optional)</span>
+            <div id="fAllergens" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div id="errBox" class="hidden text-xs bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-xl px-3 py-2"></div>
+
+        <button id="submitBtn" type="submit" class="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-sm font-bold text-white transition shadow-lg">
+          Log In &amp; Open Genie →
+        </button>
+      </form>
+
+      <div class="relative my-5 text-center text-[11px] text-slate-500">
+        <span class="bg-slate-900 px-3 relative z-10">or jump straight in</span>
+        <div class="border-t border-slate-800 absolute inset-x-0 top-1/2"></div>
+      </div>
+
+      <button id="guestBtn" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+        Continue as Guest (Demo Profile)
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const ALLERGENS = ["peanut", "tree_nut", "dairy", "egg", "gluten", "shellfish", "soy"];
+    document.getElementById("fAllergens").innerHTML = ALLERGENS.map(a => `
+      <label class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-full cursor-pointer text-[11px]">
+        <input type="checkbox" value="${a}" class="accent-orange-500" />
+        <span>${a}</span>
+      </label>
+    `).join("");
+
+    let mode = window.location.pathname.includes("signup") ? "signup" : "login";
+    const tabLogin = document.getElementById("tabLogin");
+    const tabSignup = document.getElementById("tabSignup");
+    const submitBtn = document.getElementById("submitBtn");
+    const errBox = document.getElementById("errBox");
+
+    function setMode(next) {
+      mode = next;
+      const isSignup = mode === "signup";
+      tabLogin.className = !isSignup ? "py-2 rounded-lg bg-orange-500 text-white font-semibold transition" : "py-2 rounded-lg text-slate-300 hover:text-white transition";
+      tabSignup.className = isSignup ? "py-2 rounded-lg bg-orange-500 text-white font-semibold transition" : "py-2 rounded-lg text-slate-300 hover:text-white transition";
+      document.getElementById("signupOnlyTop").classList.toggle("hidden", !isSignup);
+      document.getElementById("signupOnlyBottom").classList.toggle("hidden", !isSignup);
+      submitBtn.textContent = isSignup ? "Create Account & Open Genie →" : "Log In & Open Genie →";
+      errBox.classList.add("hidden");
+    }
+
+    tabLogin.onclick = () => setMode("login");
+    tabSignup.onclick = () => setMode("signup");
+    setMode(mode);
+
+    document.getElementById("authForm").onsubmit = async (e) => {
+      e.preventDefault();
+      errBox.classList.add("hidden");
+      submitBtn.disabled = true;
+
+      try {
+        const email = document.getElementById("fEmail").value.trim();
+        const password = document.getElementById("fPassword").value;
+        const isSignup = mode === "signup";
+
+        const payload = isSignup ? {
+          email,
+          password,
+          name: document.getElementById("fName").value.trim() || "Twiggy User",
+          city: document.getElementById("fCity").value,
+          diet: document.getElementById("fDiet").value,
+          address: document.getElementById("fAddress").value.trim() || `MG Road, ${document.getElementById("fCity").value}`,
+          default_budget: Number(document.getElementById("fBudget").value) || 500,
+          allergens: [...document.querySelectorAll("#fAllergens input:checked")].map(el => el.value),
+        } : { email, password };
+
+        const res = await fetch(isSignup ? "/api/auth/signup" : "/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.textContent = data.error || "Authentication failed.";
+          errBox.classList.remove("hidden");
+          submitBtn.disabled = false;
+          return;
+        }
+
+        localStorage.setItem("twiggy_token", data.token);
+        localStorage.setItem("twiggy_user", JSON.stringify(data.user));
+        window.location.href = "/";
+      } catch (err) {
+        errBox.textContent = "Network error: " + err.message;
+        errBox.classList.remove("hidden");
+        submitBtn.disabled = false;
+      }
+    };
+
+    document.getElementById("guestBtn").onclick = () => {
+      localStorage.removeItem("twiggy_token");
+      localStorage.removeItem("twiggy_user");
+      window.location.href = "/?guest=1";
+    };
+  </script>
+</body>
+</html>

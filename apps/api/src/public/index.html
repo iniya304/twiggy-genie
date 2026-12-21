@@ -35,6 +35,7 @@
       <button id="profileBtn" class="text-xs px-3 py-1.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-orange-300 hover:bg-orange-500/25 transition">
         👤 <span id="profileSummary">veg • Bengaluru</span>
       </button>
+      <button id="authNavBtn" class="text-xs px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">Sign In</button>
     </div>
   </header>
 
@@ -497,7 +498,42 @@
       appendAssistantBubble(`Profile updated! Now ordering for ${state.profile.diet} in ${state.profile.city} (budget ₹${state.profile.budget}${allergens.length ? ", no " + allergens.join(", ") : ""}).`);
     };
 
-    initSession();
+    async function boot() {
+      const authNavBtn = document.getElementById("authNavBtn");
+      const savedToken = localStorage.getItem("twiggy_token");
+      if (savedToken) {
+        try {
+          const meRes = await fetch("/api/auth/me", {
+            headers: { Authorization: `Bearer ${savedToken}` },
+          });
+          if (meRes.ok) {
+            const me = await meRes.json();
+            state.token = savedToken;
+            state.profile = {
+              city: me.city,
+              diet: me.diet,
+              allergens: me.allergens || [],
+              budget: me.defaultBudget || 500,
+            };
+            document.getElementById("profileSummary").textContent = `${me.name} • ${me.diet} • ${me.city}`;
+            authNavBtn.textContent = "Log Out";
+            authNavBtn.onclick = () => {
+              localStorage.removeItem("twiggy_token");
+              localStorage.removeItem("twiggy_user");
+              window.location.href = "/auth";
+            };
+            loadSuggestions();
+            renderCart(null);
+            return;
+          }
+        } catch {}
+        localStorage.removeItem("twiggy_token");
+      }
+      authNavBtn.textContent = "Sign In";
+      authNavBtn.onclick = () => { window.location.href = "/auth"; };
+      await initSession();
+    }
+    boot();
   </script>
 </body>
 </html>
