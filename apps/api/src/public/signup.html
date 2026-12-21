@@ -150,7 +150,11 @@
 
         document.getElementById("signupForm").classList.add("hidden");
         document.getElementById("otpEmailLabel").textContent = email;
-        document.getElementById("demoOtpDisplay").textContent = otpData.demo_otp;
+        if (otpData.mode === "email") {
+          document.getElementById("demoOtpDisplay").parentElement.textContent = "📧 Verification email sent! Check your inbox (and Spam folder).";
+        } else {
+          document.getElementById("demoOtpDisplay").textContent = otpData.demo_otp;
+        }
         document.getElementById("otpModal").classList.remove("hidden");
         submitBtn.disabled = false;
       } catch (err) {

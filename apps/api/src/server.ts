@@ -36,6 +36,7 @@ import {
 import { getContextualSuggestions } from "./services/weather";
 import { runGenieAgent, type ChatMessage } from "./services/agent";
 import { handleMcpHttpRequest } from "./mcp";
+import { sendVerificationEmail } from "./services/email";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const indexHtml = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
@@ -102,16 +103,29 @@ const otpStore = new Map<string, { code: string; expiresAt: number; attempts: nu
 app.post("/api/auth/send-otp", async (c) => {
   const body = await c.req.json();
   const email = String(body?.email ?? "").trim().toLowerCase();
+  const purpose = body?.purpose === "reset" ? "reset" : "signup";
   if (!email || !email.includes("@")) {
     return c.json({ error: "Please enter a valid email address." }, 400);
   }
   const code = String(crypto.randomInt(100000, 999999));
   otpStore.set(email, { code, expiresAt: Date.now() + 5 * 60 * 1000, attempts: 0 });
+
+  const mail = await sendVerificationEmail(email, code, purpose);
+  if (mail.sent) {
+    return c.json({
+      ok: true,
+      mode: "email",
+      expires_in_seconds: 300,
+      message: `We sent a 6-digit verification code to ${email}. Check your inbox (and Spam folder).`,
+    });
+  }
+
   return c.json({
     ok: true,
+    mode: "demo",
     expires_in_seconds: 300,
     demo_otp: code,
-    message: "Demo mode: verification code generated (no external SMTP required).",
+    message: "Demo mode: Gmail SMTP not configured yet, showing code on screen.",
   });
 });
 
