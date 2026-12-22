@@ -737,6 +737,39 @@ app.get("/api/restaurants/:id/menu", requireAuth, async (c) => {
 
 app.get("/api/cart", requireAuth, async (c) => c.json(await viewCart(c.get("user"))));
 
+
+app.patch("/api/cart/items/:dishId", requireAuth, async (c) => {
+  const user = c.get("user");
+  const dishId = c.req.param("dishId");
+  const body = await c.req.json().catch(() => ({}));
+  const qty = Math.floor(Number(body?.quantity));
+  if (!Number.isFinite(qty) || qty > 50) {
+    return c.json({ ok: false, error: "Valid quantity (0..50) is required." }, 400);
+  }
+
+  const [cart] = await db.select().from(schema.carts).where(eq(schema.carts.userId, user.id)).limit(1);
+  if (!cart) return c.json({ ok: false, error: "Cart not found." }, 404);
+
+  const existing = await db
+    .select()
+    .from(schema.cartItems)
+    .where(eq(schema.cartItems.cartId, cart.id));
+  const target = existing.find((i) => i.dishId === dishId);
+  if (!target) return c.json({ ok: false, error: "Item not in cart." }, 404);
+
+  if (qty <= 0) {
+    await db.delete(schema.cartItems).where(eq(schema.cartItems.id, target.id));
+    if (existing.length === 1) {
+      await db.update(schema.carts).set({ restaurantId: null, updatedAt: new Date() }).where(eq(schema.carts.id, cart.id));
+    }
+  } else {
+    await db.update(schema.cartItems).set({ quantity: qty }).where(eq(schema.cartItems.id, target.id));
+    await db.update(schema.carts).set({ updatedAt: new Date() }).where(eq(schema.carts.id, cart.id));
+  }
+
+  return c.json({ ok: true, cart: await viewCart(user) });
+});
+
 app.delete("/api/cart", requireAuth, async (c) => {
   const user = c.get("user");
   const [cart] = await db.select().from(schema.carts).where(eq(schema.carts.userId, user.id)).limit(1);

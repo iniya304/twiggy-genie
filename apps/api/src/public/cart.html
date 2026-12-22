@@ -177,12 +177,20 @@
         </div>
         <div class="divide-y divide-slate-700/70">
           ${cart.items.map(i => `
-            <div class="py-3 flex items-center justify-between text-sm">
-              <div>
-                <div class="font-semibold text-white">${i.quantity}× ${escapeHtml(i.name)}</div>
+            <div class="py-3 flex items-center justify-between gap-3 text-sm">
+              <div class="min-w-0 flex-1">
+                <div class="font-semibold text-white truncate">${escapeHtml(i.name)}</div>
                 <div class="text-xs text-slate-400">₹${i.unit_price} each</div>
               </div>
-              <div class="font-bold text-slate-100">₹${i.line_total}</div>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center rounded-xl bg-slate-900 border border-slate-700 overflow-hidden text-xs">
+                  <button type="button" onclick="updateQty('${i.dish_id}', ${i.quantity - 1})" class="px-2.5 py-1.5 hover:bg-slate-800 text-slate-200 font-bold">−</button>
+                  <span class="px-2.5 py-1.5 font-bold text-orange-300">${i.quantity}</span>
+                  <button type="button" onclick="updateQty('${i.dish_id}', ${i.quantity + 1})" class="px-2.5 py-1.5 hover:bg-slate-800 text-slate-200 font-bold">+</button>
+                </div>
+                <div class="font-bold text-slate-100 w-14 text-right">₹${i.line_total}</div>
+                <button type="button" onclick="updateQty('${i.dish_id}', 0)" title="Remove item" class="text-slate-500 hover:text-rose-400 text-sm px-1">×</button>
+              </div>
             </div>
           `).join("")}
         </div>
@@ -195,6 +203,19 @@
         </div>
       `;
     }
+
+
+    window.updateQty = async (dishId, nextQty) => {
+      const res = await fetch(`/api/cart/items/${encodeURIComponent(dishId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ quantity: nextQty }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        renderCart(data.cart);
+      }
+    };
 
     document.getElementById("clearCartBtn").onclick = async () => {
       if (!confirm("Clear all items from your cart?")) return;
