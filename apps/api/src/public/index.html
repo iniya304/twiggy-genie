@@ -352,12 +352,16 @@
           <div class="flex justify-between"><span>Delivery Fee</span><span>₹${cart.delivery_fee}</span></div>
           <div class="flex justify-between"><span>Taxes (5%)</span><span>₹${cart.taxes}</span></div>
           <div class="flex justify-between text-white font-bold text-sm pt-1"><span>Total</span><span>₹${cart.total}</span></div>
+          ${cart.nutrition_estimate ? `<div class="mt-2 px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[10px] text-emerald-300">🥗 ~${cart.nutrition_estimate.total_calories} kcal • ~${cart.nutrition_estimate.total_protein_g}g protein (est.)</div>` : ""}
         </div>
         ${cart.requires_high_value_confirm ? `<div class="mt-2.5 text-[11px] bg-amber-500/15 border border-amber-500/40 text-amber-300 rounded-lg px-2.5 py-1.5">⚠️ Over ₹2,000 — double confirmation required.</div>` : ""}
         <div class="mt-2.5 flex flex-wrap gap-1.5 text-[10px]">
           <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✓ Diet: ${escapeHtml(state.profile.diet)}</span>
           <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✓ Allergens checked</span>
         </div>
+        <a href="/cart" class="mt-3 w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-bold transition shadow-lg">
+          💳 Proceed to Payment →
+        </a>
       `;
     }
 
@@ -365,7 +369,7 @@
       if (state.orderStream) state.orderStream.close();
       const panel = document.getElementById("orderPanel");
       panel.classList.remove("hidden");
-      document.getElementById("orderIdBadge").textContent = orderId;
+      document.getElementById("orderIdBadge").innerHTML = `${escapeHtml(orderId)} <a href="/track/${encodeURIComponent(orderId)}" class="ml-2 text-cyan-400 hover:underline font-sans font-semibold">🗺️ Track Live →</a>`;
 
       const updateSteps = (status) => {
         const idx = ORDER_FLOW.indexOf(status);
@@ -495,6 +499,14 @@
               }
             } else if (ev.type === "cart_update") {
               renderCart(ev.cart);
+              if (ev.cart && ev.cart.items && ev.cart.items.length > 0 && !traceBox.querySelector(".pay-cta-pill")) {
+                const cta = document.createElement("a");
+                cta.href = "/cart";
+                cta.className = "pay-cta-pill inline-flex items-center gap-2 mt-1.5 px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-bold transition";
+                cta.textContent = `💳 Proceed to Payment (₹${ev.cart.total}) →`;
+                traceBox.appendChild(cta);
+                chatLog.scrollTop = chatLog.scrollHeight;
+              }
             } else if (ev.type === "order_placed") {
               startOrderTracking(ev.order.order_id);
             } else if (ev.type === "text") {

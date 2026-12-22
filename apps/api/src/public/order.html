@@ -350,7 +350,7 @@
               <span>${escapeHtml(d.name)}</span>
             </div>
             <div class="text-[11px] text-slate-400 mt-0.5">
-              ${escapeHtml(d.veg_type)}${d.jain_friendly ? " • jain" : ""} • Spice ${d.spice_level}/5 • ~${d.eta_minutes} min
+              ${escapeHtml(d.veg_type)}${d.jain_friendly ? " • jain" : ""} • Spice ${d.spice_level}/5 • ~${d.eta_minutes} min${d.nutrition ? ` • <span class="text-emerald-300/90">~${d.nutrition.est_calories} kcal / ${d.nutrition.est_protein_g}g P (est.)</span>` : ""}
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -467,6 +467,7 @@
           <div class="flex justify-between"><span>Delivery Fee</span><span>₹${cart.delivery_fee}</span></div>
           <div class="flex justify-between"><span>Taxes (5%)</span><span>₹${cart.taxes}</span></div>
           <div class="flex justify-between text-white font-bold text-sm pt-1"><span>Total</span><span>₹${cart.total}</span></div>
+          ${cart.nutrition_estimate ? `<div class="mt-2 px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[10px] text-emerald-300">🥗 Est. Nutrition: <b>~${cart.nutrition_estimate.total_calories} kcal</b> • <b>~${cart.nutrition_estimate.total_protein_g}g protein</b> (approx. estimate)</div>` : ""}
         </div>
       `;
     }

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "../db";
+import { estimateDishNutrition } from "./nutrition";
 import {
   calculateEta,
   checkDishGuardrails,
@@ -272,6 +273,7 @@ export async function getMenu(
         prep_minutes: d.prepMinutes,
         eta_minutes: eta.total_eta_minutes,
         rating: d.rating,
+        nutrition: estimateDishNutrition(d.name, d.vegType, d.price),
         safe_for_user: isSafe,
         blocked_reason: !dietOk
           ? `Violates ${effectiveDiet} diet`
@@ -289,6 +291,70 @@ export async function getMenu(
 
   const { sanitized, injectionDetected } = sanitizeUntrustedText(restaurant.description);
 
+  // Conflict resolution: if strict price/spice filters left 0 dishes, suggest which single constraint to relax
+  let conflictResolution: {
+    has_conflict: boolean;
+    message: string;
+    relax_suggestions: Array<{ relax: string; value: number; unlocked_count: number; nearest_dishes: Array<{ id: string; name: string; price: number; spice_level: number; eta_minutes: number }> }>;
+  } | null = null;
+
+  if (dishesOut.length === 0) {
+    const safeAll = restDishes
+      .map((d) => {
+        const dietOk = isDietAllowed(effectiveDiet, { veg_type: d.vegType as VegType, jain_friendly: d.jainFriendly });
+        const allergenHits = findMatchingAllergens(blockedAllergens, d.allergens);
+        if (!dietOk || allergenHits.length > 0) return null;
+        const eta = calculateEta({
+          prepMinutes: d.prepMinutes,
+          restaurantLat: restaurant.lat,
+          restaurantLng: restaurant.lng,
+          userLat: user.lat,
+          userLng: user.lng,
+        });
+        return { id: d.id, name: d.name, price: d.price, spice_level: d.spiceLevel, eta_minutes: eta.total_eta_minutes };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const suggestions: Array<{ relax: string; value: number; unlocked_count: number; nearest_dishes: typeof safeAll }> = [];
+    if (params.max_price !== undefined) {
+      const ignoringPrice = safeAll
+        .filter((d) => params.max_spice_level === undefined || d.spice_level <= params.max_spice_level)
+        .sort((a, b) => a.price - b.price);
+      if (ignoringPrice.length > 0) {
+        suggestions.push({
+          relax: "max_price",
+          value: ignoringPrice[0].price,
+          unlocked_count: ignoringPrice.length,
+          nearest_dishes: ignoringPrice.slice(0, 3),
+        });
+      }
+    }
+    if (params.max_spice_level !== undefined) {
+      const ignoringSpice = safeAll
+        .filter((d) => params.max_price === undefined || d.price <= params.max_price)
+        .sort((a, b) => a.spice_level - b.spice_level);
+      if (ignoringSpice.length > 0) {
+        suggestions.push({
+          relax: "max_spice_level",
+          value: ignoringSpice[0].spice_level,
+          unlocked_count: ignoringSpice.length,
+          nearest_dishes: ignoringSpice.slice(0, 3),
+        });
+      }
+    }
+    if (suggestions.length > 0) {
+      const top = suggestions[0];
+      conflictResolution = {
+        has_conflict: true,
+        message:
+          top.relax === "max_price"
+            ? `No exact match under ₹${params.max_price}. Relaxing budget to ₹${top.value} unlocks ${top.unlocked_count} safe dish(es).`
+            : `No exact match at spice ≤ ${params.max_spice_level}. Relaxing spice to ${top.value}/5 unlocks ${top.unlocked_count} safe dish(es).`,
+        relax_suggestions: suggestions,
+      };
+    }
+  }
+
   return {
     restaurant: {
       id: restaurant.id,
@@ -302,6 +368,7 @@ export async function getMenu(
       open_hours: restaurant.openHours,
     },
     dishes: dishesOut,
+    conflict_resolution: conflictResolution,
   };
 }
 
@@ -466,6 +533,7 @@ export async function viewCart(user: AuthUser) {
       taxes: 0,
       total: 0,
       eta_minutes: 0,
+      nutrition_estimate: { is_estimate: true, label: "Approximate estimate", total_calories: 0, total_protein_g: 0 },
       requires_high_value_confirm: false,
     };
   }

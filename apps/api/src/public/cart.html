@@ -191,6 +191,7 @@
           <div class="flex justify-between"><span>Delivery Fee</span><span class="text-slate-200">₹${cart.delivery_fee}</span></div>
           <div class="flex justify-between"><span>Taxes (5%)</span><span class="text-slate-200">₹${cart.taxes}</span></div>
           <div class="flex justify-between text-base font-bold text-white pt-1"><span>Total</span><span>₹${cart.total}</span></div>
+          ${cart.nutrition_estimate ? `<div class="mt-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-300">🥗 Est. Cart Nutrition: <b>~${cart.nutrition_estimate.total_calories} kcal</b> • <b>~${cart.nutrition_estimate.total_protein_g}g protein</b> <span class="opacity-75">(approximate estimate)</span></div>` : ""}
         </div>
       `;
     }
