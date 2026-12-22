@@ -6,10 +6,45 @@
   <title>Home Hub — Twiggy Genie</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              950: '#0a0a0a',
+              900: '#0f0f0f',
+              800: '#1a1a1a',
+              700: '#2e2e2e',
+              600: '#444440',
+              500: '#6e6c66',
+              400: '#8e8b84',
+              300: '#b5b1a8',
+              200: '#d8d4cc',
+              100: '#f0ece4',
+              50:  '#f7f5f0',
+            },
+            orange: {
+              300: '#ff9075',
+              400: '#ff7050',
+              500: '#ff5b37',
+              600: '#e24826',
+              700: '#c0391b',
+            }
+          }
+        }
+      }
+    };
+  </script>
   <style>
-    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    body { background: #0f0f0f; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
     .hub-card { transition: transform .15s ease, border-color .15s ease, background .15s ease; }
     .hub-card:hover { transform: translateY(-2px); }
+      /* Obsidian + Coral + Warm Bone theme */
+    body { background: #0f0f0f !important; color: #f0ece4 !important; }
+    .leaflet-container { background: #0f0f0f !important; }
+    .leaflet-popup-content-wrapper { background: #1a1a1a !important; color: #f0ece4 !important; border-color: #2e2e2e !important; }
+    .leaflet-popup-tip { background: #1a1a1a !important; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
