@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Group Order — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-lg">👥</div>
+      <div>
+        <div class="font-bold text-base leading-tight">Twiggy <span class="text-orange-400">Group Order</span></div>
+        <div class="text-[11px] text-slate-400">Code: <span id="codeBadge" class="font-mono text-orange-300"></span> • Guardrails enforced per friend</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="copyLinkBtn" class="text-xs px-3 py-1.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-orange-300 hover:bg-orange-500/25 transition">
+        🔗 Copy Share Link
+      </button>
+      <a href="/app" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">
+        ← Back to Genie
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <!-- Left 2 cols: Friend Profile + Restaurant Menu -->
+    <section class="lg:col-span-2 space-y-4">
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h1 id="restName" class="text-lg font-bold">Loading restaurant...</h1>
+            <p id="restMeta" class="text-xs text-slate-400 mt-0.5"></p>
+          </div>
+          <span id="groupStatus" class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">OPEN</span>
+        </div>
+      </div>
+
+      <!-- Friend's Diet & Allergen Profile -->
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 space-y-3 text-xs">
+        <div class="font-semibold text-sm">1. Your Details (So your dish follows your diet &amp; allergies)</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="space-y-1">
+            <span class="text-slate-400">Your Name</span>
+            <input id="memberName" type="text" placeholder="e.g. Aarav" class="w-full bg-slate-900 border border-slate-700 focus:border-orange-500 rounded-xl px-3 py-2 text-sm text-white outline-none" />
+          </label>
+          <label class="space-y-1">
+            <span class="text-slate-400">Your Diet</span>
+            <select id="memberDiet" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none">
+              <option value="veg">veg</option>
+              <option value="jain">jain</option>
+              <option value="eggetarian">eggetarian</option>
+              <option value="nonveg">nonveg</option>
+            </select>
+          </label>
+        </div>
+        <div class="space-y-1.5">
+          <span class="text-slate-400 block">Your Blocked Allergens</span>
+          <div id="memberAllergens" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <div id="toastBox" class="hidden text-xs rounded-xl px-3.5 py-2.5 border"></div>
+
+      <!-- Menu List -->
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
+        <div class="font-semibold text-sm mb-3">2. Add Dishes to the Group Cart</div>
+        <div id="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto scroll-thin pr-1"></div>
+      </div>
+    </section>
+
+    <!-- Right col: Live Shared Group Cart -->
+    <aside class="space-y-4">
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-sm">🧺 Shared Group Cart</h2>
+          <span id="memberCountBadge" class="text-[11px] text-slate-400">0 friends</span>
+        </div>
+        <div id="groupCartBody" class="space-y-3 text-xs text-slate-400">
+          No items added yet. Share the link and add the first dish!
+        </div>
+      </div>
+
+      <div class="bg-slate-800/40 border border-slate-800 rounded-2xl p-3.5 text-[11px] text-slate-400 space-y-1">
+        <div class="font-semibold text-slate-200">Host Tip</div>
+        <div>Once everyone adds their dishes, the host sees the live split per person and confirms the order inside Twiggy Genie.</div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const ALLERGENS = ["peanut", "tree_nut", "dairy", "egg", "gluten", "shellfish", "soy"];
+    const groupCode = window.location.pathname.split("/").filter(Boolean).pop();
+    document.getElementById("codeBadge").textContent = groupCode;
+
+    document.getElementById("memberAllergens").innerHTML = ALLERGENS.map(a => `
+      <label class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-full cursor-pointer text-[11px]">
+        <input type="checkbox" value="${a}" class="accent-orange-500" />
+        <span>${a}</span>
+      </label>
+    `).join("");
+
+    // Pre-fill saved name/diet if logged in
+    try {
+      const saved = JSON.parse(localStorage.getItem("twiggy_user") || "null");
+      if (saved?.name) document.getElementById("memberName").value = saved.name;
+      if (saved?.diet) document.getElementById("memberDiet").value = saved.diet;
+    } catch {}
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function showToast(msg, ok = true) {
+      const box = document.getElementById("toastBox");
+      box.className = ok
+        ? "text-xs rounded-xl px-3.5 py-2.5 border bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+        : "text-xs rounded-xl px-3.5 py-2.5 border bg-rose-500/15 border-rose-500/40 text-rose-300";
+      box.textContent = msg;
+      box.classList.remove("hidden");
+      setTimeout(() => box.classList.add("hidden"), 5000);
+    }
+
+    function renderGroup(data) {
+      if (!data || !data.restaurant) return;
+      document.getElementById("restName").textContent = `${data.restaurant.name} (${data.restaurant.id})`;
+      document.getElementById("restMeta").textContent = `${data.restaurant.cuisine} • ${data.restaurant.city} • ★ ${data.restaurant.rating}`;
+      document.getElementById("groupStatus").textContent = data.status;
+
+      // Render Menu
+      const menuGrid = document.getElementById("menuGrid");
+      menuGrid.innerHTML = (data.menu || []).map(d => `
+        <div class="bg-slate-900 border border-slate-700/80 rounded-xl p-3 flex flex-col justify-between gap-2 text-xs">
+          <div>
+            <div class="font-semibold text-white">${escapeHtml(d.name)}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              ${escapeHtml(d.veg_type)}${d.jain_friendly ? " • jain" : ""} • Spice ${d.spice_level}/5
+              ${d.allergens?.length ? `<span class="text-amber-300"> • ⚠️ ${escapeHtml(d.allergens.join(", "))}</span>` : ""}
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-orange-300">₹${d.price}</span>
+            <button onclick="addDish('${d.id}')" class="px-3 py-1 rounded-lg bg-orange-500 hover:bg-orange-400 text-white font-semibold transition">
+              + Add
+            </button>
+          </div>
+        </div>
+      `).join("");
+
+      // Render Shared Cart grouped by friend
+      const byMember = data.by_member || {};
+      const members = Object.keys(byMember);
+      document.getElementById("memberCountBadge").textContent = `${members.length} friend${members.length === 1 ? "" : "s"}`;
+
+      const cartBody = document.getElementById("groupCartBody");
+      if (members.length === 0) {
+        cartBody.innerHTML = `<div class="text-slate-400">No items added yet. Share the link and add the first dish!</div>`;
+        return;
+      }
+
+      cartBody.innerHTML = members.map(m => {
+        const entry = byMember[m];
+        return `
+          <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-2.5 space-y-1">
+            <div class="flex justify-between font-semibold text-white">
+              <span>👤 ${escapeHtml(m)} <span class="text-[10px] font-normal text-slate-400">(${escapeHtml(entry.diet)})</span></span>
+              <span class="text-orange-300">₹${entry.subtotal}</span>
+            </div>
+            ${entry.items.map(i => `
+              <div class="flex justify-between text-[11px] text-slate-300">
+                <span>${i.quantity}× ${escapeHtml(i.dish_name)}</span>
+                <span>₹${i.unit_price * i.quantity}</span>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      }).join("") + `
+        <div class="border-t border-slate-700 pt-2.5 space-y-1 text-slate-300">
+          <div class="flex justify-between"><span>Group Subtotal</span><span>₹${data.subtotal}</span></div>
+          <div class="flex justify-between"><span>Delivery Fee (shared)</span><span>₹${data.delivery_fee}</span></div>
+          <div class="flex justify-between"><span>Taxes (5%)</span><span>₹${data.taxes}</span></div>
+          <div class="flex justify-between text-white font-bold text-sm pt-1"><span>Group Total</span><span>₹${data.total}</span></div>
+          <div class="text-[11px] text-emerald-300 pt-1">Per person avg: ₹${Math.ceil(data.total / Math.max(members.length, 1))}</div>
+        </div>
+      `;
+    }
+
+    window.addDish = async (dishId) => {
+      const name = document.getElementById("memberName").value.trim();
+      if (!name) {
+        showToast("Please enter your name first!", false);
+        document.getElementById("memberName").focus();
+        return;
+      }
+      const diet = document.getElementById("memberDiet").value;
+      const allergens = [...document.querySelectorAll("#memberAllergens input:checked")].map(el => el.value);
+
+      const res = await fetch(`/api/group/${encodeURIComponent(groupCode)}/items`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ member_name: name, diet, allergens, dish_id: dishId, quantity: 1 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(`🛡️ Blocked for ${name}: ${data.message || data.error}`, false);
+        return;
+      }
+      showToast(`✓ Added to group cart for ${name}!`, true);
+      renderGroup(data.group);
+    };
+
+    document.getElementById("copyLinkBtn").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast("🔗 Shareable group order link copied! Send it to your friends.");
+      } catch {
+        showToast("Copy this URL: " + window.location.href);
+      }
+    };
+
+    async function loadGroup() {
+      const res = await fetch(`/api/group/${encodeURIComponent(groupCode)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById("restName").textContent = "Group order not found";
+        return;
+      }
+      renderGroup(data);
+    }
+
+    loadGroup();
+    // Auto-refresh every 5 seconds so friends see live additions
+    setInterval(loadGroup, 5000);
+  </script>
+</body>
+</html>

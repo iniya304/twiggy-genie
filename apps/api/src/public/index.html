@@ -84,6 +84,7 @@
       <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
         <div class="flex items-center justify-between mb-3">
           <h2 class="font-semibold text-sm flex items-center gap-1.5">🛒 Live Cart</h2>
+          <button id="groupOrderBtn" type="button" class="text-[11px] px-2.5 py-1 rounded-full bg-orange-500/15 border border-orange-500/40 text-orange-300 hover:bg-orange-500/25 transition">👥 Group Order</button>
           <span id="cartEta" class="text-[11px] text-emerald-400 font-medium hidden"></span>
         </div>
         <div id="cartBody" class="text-xs text-slate-400">Your cart is empty. Ask Genie for something tasty!</div>
@@ -627,6 +628,23 @@
         },
         { enableHighAccuracy: true, timeout: 10000 }
       );
+    };
+
+    document.getElementById("groupOrderBtn").onclick = async () => {
+      if (!state.token) return;
+      const res = await fetch("/api/group", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${state.token}`,
+        },
+        body: JSON.stringify({ restaurant_id: activeRestId || undefined }),
+      });
+      const data = await res.json();
+      if (res.ok && data.share_url) {
+        window.open(data.share_url, "_blank");
+        appendAssistantBubble(`👥 **Group Order created!** Share this link with friends: ${window.location.origin}${data.share_url} — every friend gets their own diet & allergen guardrails!`);
+      }
     };
 
     document.getElementById("expandMapBtn").onclick = () => {

@@ -11,6 +11,7 @@ import { getRequestListener } from "@hono/node-server";
 import {
   AddToCartInputSchema,
   calculateEta,
+  checkDishGuardrails,
   CITY_DEFAULT_COORDS,
   haversineDistanceKm,
   MAX_DELIVERY_RADIUS_KM,
@@ -50,6 +51,7 @@ const indexHtml = fs.readFileSync(path.join(__dirname, "public/index.html"), "ut
 const splashHtml = fs.readFileSync(path.join(__dirname, "public/splash.html"), "utf8");
 const loginHtml = fs.readFileSync(path.join(__dirname, "public/login.html"), "utf8");
 const signupHtml = fs.readFileSync(path.join(__dirname, "public/signup.html"), "utf8");
+const groupHtml = fs.readFileSync(path.join(__dirname, "public/group.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
@@ -60,6 +62,7 @@ app.get("/login", (c) => c.html(loginHtml));
 app.get("/auth", (c) => c.html(loginHtml));
 app.get("/signup", (c) => c.html(signupHtml));
 app.get("/app", (c) => c.html(indexHtml));
+app.get("/group/:code", (c) => c.html(groupHtml));
 
 app.get("/health", (c) =>
   c.json({
@@ -371,6 +374,180 @@ app.post("/api/location", requireAuth, async (c) => {
     ok: true,
     user: { ...user, lat, lng, city, address },
   });
+});
+
+
+// BONUS: Group Orders via Shared Link (per-friend diet & allergen guardrails enforced in code!)
+async function buildGroupPayload(code: string) {
+  const [group] = await db
+    .select()
+    .from(schema.groupOrders)
+    .where(eq(schema.groupOrders.code, code))
+    .limit(1);
+  if (!group) return null;
+
+  const [restaurant] = await db
+    .select()
+    .from(schema.restaurants)
+    .where(eq(schema.restaurants.id, group.restaurantId))
+    .limit(1);
+  const menuRows = await db
+    .select()
+    .from(schema.dishes)
+    .where(eq(schema.dishes.restaurantId, group.restaurantId));
+  const items = await db
+    .select()
+    .from(schema.groupOrderItems)
+    .where(eq(schema.groupOrderItems.groupCode, code));
+
+  const byMember: Record<string, { diet: string; subtotal: number; items: typeof items }> = {};
+  let subtotal = 0;
+  for (const item of items) {
+    subtotal += item.unitPrice * item.quantity;
+    if (!byMember[item.memberName]) {
+      byMember[item.memberName] = { diet: item.memberDiet, subtotal: 0, items: [] };
+    }
+    byMember[item.memberName].subtotal += item.unitPrice * item.quantity;
+    byMember[item.memberName].items.push(item);
+  }
+  const deliveryFee = subtotal > 0 ? 35 : 0;
+  const taxes = Math.round(subtotal * 0.05);
+
+  return {
+    code: group.code,
+    status: group.status,
+    restaurant: restaurant
+      ? {
+          id: restaurant.id,
+          name: restaurant.name,
+          city: restaurant.city,
+          cuisine: restaurant.cuisine,
+          rating: restaurant.rating,
+          is_open: restaurant.isOpen,
+        }
+      : null,
+    menu: menuRows.map((d) => ({
+      id: d.id,
+      name: d.name,
+      veg_type: d.vegType,
+      jain_friendly: d.jainFriendly,
+      spice_level: d.spiceLevel,
+      allergens: d.allergens,
+      price: d.price,
+    })),
+    by_member: Object.fromEntries(
+      Object.entries(byMember).map(([k, v]) => [
+        k,
+        {
+          diet: v.diet,
+          subtotal: v.subtotal,
+          items: v.items.map((i) => ({
+            dish_id: i.dishId,
+            dish_name: i.dishName,
+            unit_price: i.unitPrice,
+            quantity: i.quantity,
+          })),
+        },
+      ])
+    ),
+    subtotal,
+    delivery_fee: deliveryFee,
+    taxes,
+    total: subtotal + deliveryFee + taxes,
+  };
+}
+
+app.post("/api/group", requireAuth, async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json().catch(() => ({}));
+  let restaurantId = typeof body?.restaurant_id === "string" ? body.restaurant_id : "";
+
+  if (!restaurantId) {
+    const cart = await viewCart(user);
+    restaurantId = cart.restaurant?.id ?? "";
+  }
+  if (!restaurantId) {
+    const rows = await db.select().from(schema.restaurants);
+    const openInCity = rows.find(
+      (r) => r.city.toLowerCase() === user.city.toLowerCase() && r.isOpen
+    );
+    restaurantId = openInCity?.id ?? "R001";
+  }
+
+  const code = `GRP-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+  await db.insert(schema.groupOrders).values({
+    code,
+    hostUserId: user.id,
+    restaurantId,
+    status: "OPEN",
+  });
+
+  return c.json({ ok: true, code, share_url: `/group/${code}` }, 201);
+});
+
+app.get("/api/group/:code", async (c) => {
+  const payload = await buildGroupPayload(c.req.param("code").toUpperCase());
+  if (!payload) return c.json({ error: "Group order not found." }, 404);
+  return c.json(payload);
+});
+
+app.post("/api/group/:code/items", async (c) => {
+  const code = c.req.param("code").toUpperCase();
+  const [group] = await db
+    .select()
+    .from(schema.groupOrders)
+    .where(eq(schema.groupOrders.code, code))
+    .limit(1);
+  if (!group) return c.json({ error: "Group order not found." }, 404);
+
+  const body = await c.req.json();
+  const memberName = String(body?.member_name ?? "").trim();
+  const diet = String(body?.diet ?? "veg") as DietType;
+  const allergens = Array.isArray(body?.allergens) ? body.allergens : [];
+  const dishId = String(body?.dish_id ?? "");
+  const quantity = Math.max(1, Math.min(20, Number(body?.quantity ?? 1)));
+
+  if (!memberName || !dishId) {
+    return c.json({ error: "Name and dish_id are required." }, 400);
+  }
+
+  const [dish] = await db.select().from(schema.dishes).where(eq(schema.dishes.id, dishId)).limit(1);
+  const [rest] = await db.select().from(schema.restaurants).where(eq(schema.restaurants.id, group.restaurantId)).limit(1);
+  if (!dish || dish.restaurantId !== group.restaurantId) {
+    return c.json({ error: "Dish not found in this group order restaurant." }, 404);
+  }
+
+  const violation = checkDishGuardrails({
+    profile: { diet, allergens },
+    dish: {
+      id: dish.id,
+      name: dish.name,
+      veg_type: dish.vegType as any,
+      jain_friendly: dish.jainFriendly,
+      allergens: dish.allergens ?? [],
+      price: dish.price,
+      spice_level: dish.spiceLevel,
+    },
+    restaurantIsOpen: rest?.isOpen ?? false,
+  });
+
+  if (violation) {
+    return c.json({ ok: false, code: violation.code, message: violation.message }, 422);
+  }
+
+  await db.insert(schema.groupOrderItems).values({
+    id: `goi_${crypto.randomUUID().slice(0, 12)}`,
+    groupCode: code,
+    memberName,
+    memberDiet: diet,
+    memberAllergens: allergens,
+    dishId: dish.id,
+    dishName: dish.name,
+    unitPrice: dish.price,
+    quantity,
+  });
+
+  return c.json({ ok: true, group: await buildGroupPayload(code) }, 201);
 });
 
 app.get("/api/map/restaurants", requireAuth, async (c) => {

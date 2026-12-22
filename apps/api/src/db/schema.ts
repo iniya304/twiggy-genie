@@ -173,3 +173,32 @@ export const failedLoginAttempts = pgTable("failed_login_attempts", {
   count: integer("count").notNull().default(0),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+export const groupOrders = pgTable("group_orders", {
+  code: text("code").primaryKey(),
+  hostUserId: text("host_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id")
+    .notNull()
+    .references(() => restaurants.id),
+  status: text("status").notNull().default("OPEN"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const groupOrderItems = pgTable("group_order_items", {
+  id: text("id").primaryKey(),
+  groupCode: text("group_code")
+    .notNull()
+    .references(() => groupOrders.code, { onDelete: "cascade" }),
+  memberName: text("member_name").notNull(),
+  memberDiet: text("member_diet").notNull(),
+  memberAllergens: jsonb("member_allergens").$type<string[]>().notNull().default([]),
+  dishId: text("dish_id")
+    .notNull()
+    .references(() => dishes.id),
+  dishName: text("dish_name").notNull(),
+  unitPrice: integer("unit_price").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
