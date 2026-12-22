@@ -17,11 +17,12 @@
       .leaflet-popup-content-wrapper { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 12px; }
     .leaflet-popup-tip { background: #1e293b; }
     .leaflet-container { background: #0f172a; font-family: Inter, system-ui, sans-serif; }
+    .leaflet-tile-pane { filter: brightness(0.78) contrast(1.08) invert(1) hue-rotate(190deg) saturate(0.8); }
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden">
   <!-- Top Bar -->
-  <header class="border-b border-slate-800 bg-slate-900/90 px-4 py-3 flex items-center justify-between gap-3">
+  <header class="border-b border-slate-800 bg-slate-900/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
     <div class="flex items-center gap-2.5">
       <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-lg font-bold shadow">🧞</div>
       <div>
@@ -40,7 +41,7 @@
       <button id="profileBtn" class="text-xs px-3 py-1.5 rounded-full bg-orange-500/15 border border-orange-500/40 text-orange-300 hover:bg-orange-500/25 transition">
         👤 <span id="profileSummary">veg • Bengaluru</span>
       </button>
-      <button id="authNavBtn" class="text-xs px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">Sign In</button>
+      <button id="authNavBtn" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition whitespace-nowrap shrink-0">Sign In</button>
     </div>
   </header>
 
@@ -92,7 +93,10 @@
       <div id="mapCard" class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3">
         <div class="flex items-center justify-between mb-2">
           <h2 class="font-semibold text-sm flex items-center gap-1.5">📍 Restaurant Map</h2>
-          <button id="expandMapBtn" type="button" class="text-[11px] text-orange-300 hover:text-orange-200 underline underline-offset-2">Expand</button>
+          <div class="flex items-center gap-2">
+            <button id="useLocationBtn" type="button" class="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/40 text-blue-300 hover:bg-blue-500/25 transition">🎯 My Location</button>
+            <button id="expandMapBtn" type="button" class="text-[11px] text-orange-300 hover:text-orange-200 underline underline-offset-2">Expand</button>
+          </div>
         </div>
         <div id="miniMap" class="h-48 w-full rounded-xl overflow-hidden border border-slate-700"></div>
         <div id="mapCaption" class="text-[10px] text-slate-400 mt-1.5 flex items-center justify-between">
@@ -128,7 +132,7 @@
       <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
         <div>
           <h3 class="font-bold text-sm">📍 Restaurants Near You</h3>
-          <div id="modalMapSub" class="text-[11px] text-slate-400">Click any pin to inspect rating, distance &amp; order with Genie</div>
+          <div id="modalMapSub" class="text-[11px] text-slate-400">Click any pin to order, or click anywhere on the map to move your delivery location</div>
         </div>
         <button id="closeMapModal" class="text-slate-400 hover:text-white text-lg px-2">✕</button>
       </div>
@@ -531,9 +535,63 @@
       } catch {}
     }
 
+
+    async function saveNewLocation(lat, lng, label) {
+      if (!state.token) return;
+      try {
+        const res = await fetch("/api/location", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${state.token}`,
+          },
+          body: JSON.stringify({ lat, lng, address: label }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          appendAssistantBubble("⚠️ Could not update location: " + (data.error || "Unknown error"));
+          return;
+        }
+        state.profile.city = data.user.city;
+        document.getElementById("profileSummary").textContent =
+          `${data.user.name} • ${data.user.diet} • ${data.user.city}`;
+        loadSuggestions();
+        await loadMapData();
+        appendAssistantBubble(`📍 Location updated! Now showing restaurants & ETAs near **${data.user.city}** (${lat.toFixed(4)}, ${lng.toFixed(4)}).`);
+      } catch (err) {
+        appendAssistantBubble("⚠️ Location update error: " + err.message);
+      }
+    }
+
+    document.getElementById("useLocationBtn").onclick = () => {
+      const btn = document.getElementById("useLocationBtn");
+      if (!navigator.geolocation) {
+        appendAssistantBubble("⚠️ Your browser doesn't support GPS location—click **Expand** on the map and click any spot to drop your pin.");
+        return;
+      }
+      btn.textContent = "Locating...";
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          await saveNewLocation(pos.coords.latitude, pos.coords.longitude, "Current GPS Location");
+          btn.textContent = "🎯 My Location";
+        },
+        () => {
+          btn.textContent = "🎯 My Location";
+          appendAssistantBubble("⚠️ Location permission denied. You can also click **Expand** on the map and tap any street to set your delivery pin!");
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    };
+
     document.getElementById("expandMapBtn").onclick = () => {
       document.getElementById("mapModal").classList.remove("hidden");
+      const isNewFull = !fullMap;
       fullMap = ensureMap("fullMap", fullMap);
+      if (isNewFull) {
+        fullMap.on("click", (e) => {
+          saveNewLocation(e.latlng.lat, e.latlng.lng);
+        });
+      }
       if (!fullLayer) fullLayer = L.layerGroup().addTo(fullMap);
       if (mapCache) drawOnMap(fullMap, fullLayer, mapCache, activeRestId);
       setTimeout(() => fullMap.invalidateSize(), 150);

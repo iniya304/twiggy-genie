@@ -11,6 +11,8 @@ import { getRequestListener } from "@hono/node-server";
 import {
   AddToCartInputSchema,
   calculateEta,
+  CITY_DEFAULT_COORDS,
+  haversineDistanceKm,
   sanitizeUntrustedText,
   CancelOrderInputSchema,
   EvalTokenRequestSchema,
@@ -328,6 +330,48 @@ app.get("/api/orders/:id/stream", async (c) => {
 
 
 // Interactive Map endpoint: returns all restaurants in the user's city with lat/lng, distance, and ETA
+
+// Dynamic Current Location: lets any logged-in user update their exact lat/lng/city/address from anywhere
+app.post("/api/location", requireAuth, async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json();
+  const lat = Number(body?.lat);
+  const lng = Number(body?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return c.json({ error: "Valid latitude and longitude are required." }, 400);
+  }
+
+  let city = typeof body?.city === "string" && body.city.trim() ? body.city.trim() : "";
+  if (!city) {
+    // Auto-select the closest Twiggy city using Haversine distance
+    let bestCity = "Bengaluru";
+    let bestDist = Infinity;
+    for (const [cName, coords] of Object.entries(CITY_DEFAULT_COORDS)) {
+      const d = haversineDistanceKm(lat, lng, coords.lat, coords.lng);
+      if (d < bestDist) {
+        bestDist = d;
+        bestCity = cName;
+      }
+    }
+    city = bestCity;
+  }
+
+  const address =
+    typeof body?.address === "string" && body.address.trim()
+      ? body.address.trim().slice(0, 200)
+      : `Pinned Location (${lat.toFixed(4)}, ${lng.toFixed(4)}), ${city}`;
+
+  await db
+    .update(schema.users)
+    .set({ lat, lng, city, address })
+    .where(eq(schema.users.id, user.id));
+
+  return c.json({
+    ok: true,
+    user: { ...user, lat, lng, city, address },
+  });
+});
+
 app.get("/api/map/restaurants", requireAuth, async (c) => {
   const user = c.get("user");
   const city = c.req.query("city") ?? user.city;
