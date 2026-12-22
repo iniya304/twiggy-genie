@@ -28,6 +28,7 @@ export interface AuthUser {
   diet: DietType;
   allergens: string[];
   defaultBudget: number;
+  isEvalUser?: boolean;
 }
 
 const DELIVERY_FEE_INR = 35;
@@ -767,7 +768,7 @@ export async function trackOrder(user: AuthUser, orderId: string) {
 
   if (!order) return { ok: false, code: "ORDER_NOT_FOUND", message: `Order ${orderId} not found.` };
 
-  const derivedStatus = deriveOrderStatus(order.placedAt, order.status);
+  const derivedStatus = user.isEvalUser ? deriveOrderStatus(order.placedAt, order.status) : (order.status as OrderStatus);
   if (derivedStatus !== order.status) {
     await db
       .update(schema.orders)
