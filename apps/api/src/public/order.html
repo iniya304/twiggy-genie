@@ -45,6 +45,10 @@
           <option>South Indian</option><option>Street Food</option>
         </select>
       </div>
+      <div id="outOfCityBanner" class="hidden mb-2.5 p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200 space-y-2">
+        <div>📍 You're outside our 20 km delivery zone for the 6 Twiggy cities. Jump to a demo city center to order:</div>
+        <div id="cityJumpBtns" class="flex flex-wrap gap-1.5"></div>
+      </div>
       <div id="restList" class="flex-1 overflow-y-auto scroll-thin space-y-2 pr-1 text-xs"></div>
     </section>
 
@@ -186,6 +190,40 @@
       renderRestaurants();
     }
 
+
+    const CITY_CENTERS = {
+      Bengaluru: { lat: 12.9716, lng: 77.5946 },
+      Chennai: { lat: 13.0827, lng: 80.2707 },
+      Delhi: { lat: 28.6139, lng: 77.209 },
+      Hyderabad: { lat: 17.385, lng: 78.4867 },
+      Mumbai: { lat: 19.076, lng: 72.8777 },
+      Pune: { lat: 18.5204, lng: 73.8567 },
+    };
+
+    window.jumpToCity = async (city) => {
+      const c = CITY_CENTERS[city];
+      if (!c) return;
+      const res = await fetch("/api/location", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${state.token}`,
+        },
+        body: JSON.stringify({ lat: c.lat, lng: c.lng, city, address: `MG Road, ${city}` }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        state.user = d.user;
+        document.getElementById("deliveryAddr").value = state.user.address;
+        document.getElementById("userPill").textContent =
+          `${state.user.name} • ${state.diet}${state.user.allergens?.length ? " • no " + state.user.allergens.join(",") : ""} • ${state.user.city}`;
+        state.selectedRestId = null;
+        await loadRestaurants();
+        if (state.restaurants[0]) selectRestaurant(state.restaurants[0].id);
+        showToast(`✓ Switched to ${city} center — restaurants within 20 km unlocked!`);
+      }
+    };
+
     function renderRestaurants() {
       const q = document.getElementById("searchRest").value.trim().toLowerCase();
       const cuisine = document.getElementById("cuisineFilter").value.toLowerCase();
@@ -195,6 +233,18 @@
         return true;
       });
       document.getElementById("restCount").textContent = `${filtered.length} found`;
+      const deliverableCount = state.restaurants.filter(r => r.within_radius !== false).length;
+      const bannerEl = document.getElementById("outOfCityBanner");
+      if (bannerEl) {
+        if (state.restaurants.length > 0 && deliverableCount === 0) {
+          bannerEl.classList.remove("hidden");
+          document.getElementById("cityJumpBtns").innerHTML = Object.keys(CITY_CENTERS).map(c =>
+            `<button type="button" onclick="window.jumpToCity('${c}')" class="px-2 py-1 rounded-lg bg-orange-500/25 hover:bg-orange-500/40 border border-orange-400/40 text-orange-200 font-semibold transition">${c}</button>`
+          ).join("");
+        } else {
+          bannerEl.classList.add("hidden");
+        }
+      }
 
       const list = document.getElementById("restList");
       list.innerHTML = filtered.map(r => {
