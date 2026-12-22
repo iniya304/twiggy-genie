@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Group Order — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👥</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }</style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <a href="/home" class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-lg">👥</div>
+        <div class="font-bold text-base leading-tight">Group <span class="text-violet-400">Orders</span></div>
+      </a>
+      <nav class="flex flex-wrap items-center gap-1.5 text-xs">
+        <a href="/home" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🏠 Home</a>
+        <a href="/app" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🧞 Genie</a>
+        <a href="/order" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🛍️ Order</a>
+        <a href="/cart" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🛒 Cart</a>
+        <a href="/orders" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">📦 Orders</a>
+        <a href="/group" class="px-3 py-1.5 rounded-full bg-violet-500/20 border border-violet-500/50 text-violet-300 font-semibold">👥 Group</a>
+        <a href="/profile" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">👤 Profile</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+    <section class="bg-slate-800/75 border border-slate-700/80 rounded-2xl p-5 space-y-4">
+      <h2 class="font-bold text-base">Start a New Group Order</h2>
+      <p class="text-slate-400">Pick a restaurant and get a shareable link. Every friend adds dishes filtered against their own diet &amp; allergens!</p>
+      <label class="block space-y-1">
+        <span class="text-slate-300">Select Restaurant</span>
+        <select id="restSelect" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+          <option value="">Loading restaurants...</option>
+        </select>
+      </label>
+      <div id="createErr" class="hidden rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300"></div>
+      <button id="createBtn" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-sm font-bold text-white transition">
+        Create Shareable Group Link →
+      </button>
+    </section>
+
+    <section class="bg-slate-800/75 border border-slate-700/80 rounded-2xl p-5 space-y-4">
+      <h2 class="font-bold text-base">Join a Friend's Group</h2>
+      <p class="text-slate-400">Enter the group code your friend shared with you.</p>
+      <input id="joinCode" type="text" placeholder="e.g. GRP8X2" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white uppercase font-mono outline-none focus:border-violet-500" />
+      <button id="joinBtn" class="w-full py-2.5 rounded-xl bg-slate-900 border border-violet-500/50 hover:bg-violet-500/15 text-sm font-bold text-violet-300 transition">
+        Join Group Order →
+      </button>
+    </section>
+  </main>
+
+  <script>
+    const token = localStorage.getItem("twiggy_token");
+    if (!token) window.location.href = "/login";
+
+    async function loadRests() {
+      const res = await fetch("/api/restaurants?only_open=true&limit=25", { headers: { Authorization: `Bearer ${token}` } });
+      if (res.status === 401) { localStorage.removeItem("twiggy_token"); window.location.href = "/login"; return; }
+      const data = await res.json();
+      const sel = document.getElementById("restSelect");
+      const list = data.restaurants || [];
+      sel.innerHTML = list.map(r => `<option value="${r.id}">${r.name} (${r.cuisine} • ★${r.rating})</option>`).join("");
+    }
+
+    document.getElementById("createBtn").onclick = async () => {
+      const err = document.getElementById("createErr");
+      err.classList.add("hidden");
+      const restId = document.getElementById("restSelect").value;
+      if (!restId) return;
+      const res = await fetch("/api/group", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ restaurant_id: restId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.code) {
+        err.textContent = data.error || "Could not create group order.";
+        err.classList.remove("hidden");
+        return;
+      }
+      window.location.href = `/group/${encodeURIComponent(data.code)}`;
+    };
+
+    document.getElementById("joinBtn").onclick = () => {
+      const code = document.getElementById("joinCode").value.trim().toUpperCase();
+      if (code) window.location.href = `/group/${encodeURIComponent(code)}`;
+    };
+
+    loadRests();
+  </script>
+</body>
+</html>

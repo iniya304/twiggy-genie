@@ -118,7 +118,7 @@
         }
         localStorage.setItem("twiggy_token", data.token);
         localStorage.setItem("twiggy_user", JSON.stringify(data.user));
-        window.location.href = "/app";
+        window.location.href = "/home";
       } catch (err) {
         errBox.textContent = "Network error: " + err.message;
         errBox.classList.remove("hidden");

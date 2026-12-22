@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile &amp; Location — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>👤</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }</style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <a href="/home" class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-pink-500 to-rose-500 flex items-center justify-center text-lg">👤</div>
+        <div class="font-bold text-base leading-tight">Profile &amp; <span class="text-pink-400">Location</span></div>
+      </a>
+      <nav class="flex flex-wrap items-center gap-1.5 text-xs">
+        <a href="/home" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🏠 Home</a>
+        <a href="/app" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🧞 Genie</a>
+        <a href="/order" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🛍️ Order</a>
+        <a href="/cart" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🛒 Cart</a>
+        <a href="/orders" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">📦 Orders</a>
+        <a href="/group" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">👥 Group</a>
+        <a href="/profile" class="px-3 py-1.5 rounded-full bg-pink-500/20 border border-pink-500/50 text-pink-300 font-semibold">👤 Profile</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+    <!-- Preferences -->
+    <section class="bg-slate-800/75 border border-slate-700/80 rounded-2xl p-5 space-y-4">
+      <h2 class="font-bold text-base">Diet &amp; Guardrail Profile</h2>
+      <div id="profMsg" class="hidden rounded-xl px-3 py-2 border"></div>
+      <label class="block space-y-1">
+        <span class="text-slate-300">Name</span>
+        <input id="pName" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-orange-500" />
+      </label>
+      <label class="block space-y-1">
+        <span class="text-slate-300">Diet (strictly enforced in code)</span>
+        <select id="pDiet" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+          <option value="veg">Veg</option>
+          <option value="jain">Jain</option>
+          <option value="eggetarian">Eggetarian</option>
+          <option value="nonveg">Non-Veg</option>
+        </select>
+      </label>
+      <label class="block space-y-1">
+        <span class="text-slate-300">Default Budget (₹)</span>
+        <input id="pBudget" type="number" min="100" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none" />
+      </label>
+      <div class="space-y-1.5">
+        <span class="text-slate-300 block">Allergens to Block</span>
+        <div id="allergenGrid" class="grid grid-cols-2 gap-2"></div>
+      </div>
+      <button id="saveProfBtn" class="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-sm font-bold text-white transition">Save Preferences</button>
+    </section>
+
+    <!-- Location -->
+    <section class="bg-slate-800/75 border border-slate-700/80 rounded-2xl p-5 space-y-4">
+      <h2 class="font-bold text-base">Current Location (20 km Radius)</h2>
+      <div id="locMsg" class="hidden rounded-xl px-3 py-2 border"></div>
+      <div id="currentLocBox" class="rounded-xl bg-slate-900 border border-slate-700 p-3 space-y-1 text-slate-300">
+        Loading location...
+      </div>
+      <button id="gpsBtn" class="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-sm font-bold text-white transition">
+        🎯 Use My Live Device GPS
+      </button>
+      <div class="space-y-2 pt-2 border-t border-slate-700">
+        <div class="text-slate-300 font-semibold">Or jump to a Demo City Center:</div>
+        <div id="cityBtns" class="grid grid-cols-2 gap-2"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const token = localStorage.getItem("twiggy_token");
+    if (!token) window.location.href = "/login";
+    const ALLERGENS = ["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"];
+    const CITIES = {
+      Bengaluru: { lat: 12.9716, lng: 77.5946 },
+      Chennai: { lat: 13.0827, lng: 80.2707 },
+      Delhi: { lat: 28.6139, lng: 77.2090 },
+      Hyderabad: { lat: 17.3850, lng: 78.4867 },
+      Mumbai: { lat: 19.0760, lng: 72.8777 },
+      Pune: { lat: 18.5204, lng: 73.8567 },
+    };
+
+    function showBanner(id, text, ok = true) {
+      const el = document.getElementById(id);
+      el.className = `rounded-xl px-3 py-2 border ${ok ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300" : "bg-rose-500/15 border-rose-500/40 text-rose-300"}`;
+      el.textContent = text;
+      el.classList.remove("hidden");
+    }
+
+    function renderLoc(user) {
+      document.getElementById("currentLocBox").innerHTML = `
+        <div class="font-bold text-white">📍 ${user.city}</div>
+        <div>${user.address}</div>
+        <div class="text-[11px] font-mono text-slate-400">Lat: ${Number(user.lat).toFixed(4)}, Lng: ${Number(user.lng).toFixed(4)}</div>
+      `;
+    }
+
+    async function updateLoc(payload) {
+      const res = await fetch("/api/location", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) { showBanner("locMsg", data.error || "Could not update location.", false); return; }
+      renderLoc(data.user);
+      showBanner("locMsg", `Location updated to ${data.user.city}!`);
+    }
+
+    document.getElementById("cityBtns").innerHTML = Object.entries(CITIES).map(([city, c]) =>
+      `<button onclick="jumpCity('${city}', ${c.lat}, ${c.lng})" class="py-2 rounded-xl bg-slate-900 border border-slate-700 hover:border-orange-500/60 text-slate-200 font-semibold transition">${city}</button>`
+    ).join("");
+
+    window.jumpCity = (city, lat, lng) => updateLoc({ city, lat, lng, address: `${city} City Center (Demo)` });
+
+    document.getElementById("gpsBtn").onclick = () => {
+      if (!navigator.geolocation) return showBanner("locMsg", "Geolocation not supported.", false);
+      navigator.geolocation.getCurrentPosition(
+        (p) => updateLoc({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        (e) => showBanner("locMsg", `GPS error: ${e.message}`, false),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    };
+
+    document.getElementById("saveProfBtn").onclick = async () => {
+      const allergens = Array.from(document.querySelectorAll("input[name='allergen']:checked")).map(el => el.value);
+      const res = await fetch("/api/auth/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name: document.getElementById("pName").value.trim(),
+          diet: document.getElementById("pDiet").value,
+          default_budget: Number(document.getElementById("pBudget").value) || 500,
+          allergens,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) return showBanner("profMsg", data.error || "Could not save profile.", false);
+      showBanner("profMsg", "Profile preferences saved!");
+    };
+
+    async function init() {
+      const res = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) { localStorage.removeItem("twiggy_token"); window.location.href = "/login"; return; }
+      const u = await res.json();
+      document.getElementById("pName").value = u.name || "";
+      document.getElementById("pDiet").value = u.diet || "veg";
+      document.getElementById("pBudget").value = u.default_budget || 500;
+      const set = new Set(u.allergens || []);
+      document.getElementById("allergenGrid").innerHTML = ALLERGENS.map(a => `
+        <label class="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-2 rounded-xl cursor-pointer">
+          <input type="checkbox" name="allergen" value="${a}" ${set.has(a) ? "checked" : ""} class="accent-orange-500" />
+          <span class="capitalize">${a.replace("_", " ")}</span>
+        </label>
+      `).join("");
+      renderLoc(u);
+    }
+    init();
+  </script>
+</body>
+</html>

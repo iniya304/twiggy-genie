@@ -63,6 +63,11 @@ const orderHtml = fs.readFileSync(path.join(__dirname, "public/order.html"), "ut
 const kitchenHtml = fs.readFileSync(path.join(__dirname, "public/kitchen.html"), "utf8");
 const trackHtml = fs.readFileSync(path.join(__dirname, "public/track.html"), "utf8");
 const riderHtml = fs.readFileSync(path.join(__dirname, "public/rider.html"), "utf8");
+const homeHtml = fs.readFileSync(path.join(__dirname, "public/home.html"), "utf8");
+const cartHtml = fs.readFileSync(path.join(__dirname, "public/cart.html"), "utf8");
+const ordersHtml = fs.readFileSync(path.join(__dirname, "public/orders.html"), "utf8");
+const profileHtml = fs.readFileSync(path.join(__dirname, "public/profile.html"), "utf8");
+const groupHubHtml = fs.readFileSync(path.join(__dirname, "public/group-hub.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
@@ -78,6 +83,11 @@ app.get("/order", (c) => c.html(orderHtml));
 app.get("/admin", (c) => c.html(kitchenHtml));
 app.get("/track/:id", (c) => c.html(trackHtml));
 app.get("/rider", (c) => c.html(riderHtml));
+app.get("/home", (c) => c.html(homeHtml));
+app.get("/cart", (c) => c.html(cartHtml));
+app.get("/orders", (c) => c.html(ordersHtml));
+app.get("/profile", (c) => c.html(profileHtml));
+app.get("/group", (c) => c.html(groupHubHtml));
 
 app.get("/health", (c) =>
   c.json({
@@ -661,6 +671,39 @@ app.get("/api/restaurants/:id/menu", requireAuth, async (c) => {
 });
 
 app.get("/api/cart", requireAuth, async (c) => c.json(await viewCart(c.get("user"))));
+
+app.delete("/api/cart", requireAuth, async (c) => {
+  const user = c.get("user");
+  const [cart] = await db.select().from(schema.carts).where(eq(schema.carts.userId, user.id)).limit(1);
+  if (cart) {
+    await db.delete(schema.cartItems).where(eq(schema.cartItems.cartId, cart.id));
+    await db.update(schema.carts).set({ restaurantId: null, updatedAt: new Date() }).where(eq(schema.carts.id, cart.id));
+  }
+  return c.json({ ok: true, message: "Cart cleared." });
+});
+
+app.get("/api/orders", requireAuth, async (c) => {
+  const user = c.get("user");
+  const rows = await db.select().from(schema.orders).where(eq(schema.orders.userId, user.id));
+  const allRests = await db.select().from(schema.restaurants);
+  const restMap = new Map(allRests.map((r) => [r.id, r.name]));
+  const orders = rows
+    .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime())
+    .map((o) => ({
+      id: o.id,
+      restaurant_id: o.restaurantId,
+      restaurant_name: restMap.get(o.restaurantId) ?? o.restaurantId,
+      status: o.status,
+      total: o.total,
+      eta_minutes: o.etaMinutes,
+      address: o.address,
+      payment_provider: o.paymentProvider,
+      payment_method: o.paymentMethod,
+      payment_status: o.paymentStatus,
+      placed_at: o.placedAt.toISOString(),
+    }));
+  return c.json({ orders });
+});
 
 app.post("/api/cart/items", requireAuth, async (c) => {
   const parsed = AddToCartInputSchema.safeParse(await c.req.json());

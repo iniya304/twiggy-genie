@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Home Hub — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .hub-card { transition: transform .15s ease, border-color .15s ease, background .15s ease; }
+    .hub-card:hover { transform: translateY(-2px); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Shared Top Navbar -->
+  <header class="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30 px-4 py-3">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <a href="/home" class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-lg">🧞</div>
+        <div class="font-bold text-base leading-tight">Twiggy <span class="text-orange-400">Genie</span></div>
+      </a>
+      <nav class="flex flex-wrap items-center gap-1.5 text-xs">
+        <a href="/home" class="px-3 py-1.5 rounded-full bg-orange-500/20 border border-orange-500/50 text-orange-300 font-semibold">🏠 Home</a>
+        <a href="/app" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 text-slate-200 transition">🧞 Genie</a>
+        <a href="/order" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 text-slate-200 transition">🛍️ Order</a>
+        <a href="/cart" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 text-slate-200 transition">🛒 Cart <span id="navCartBadge" class="hidden ml-1 px-1.5 py-0.2 rounded-full bg-orange-500 text-white text-[10px] font-bold">0</span></a>
+        <a href="/orders" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 text-slate-200 transition">📦 Orders</a>
+        <a href="/group" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 text-slate-200 transition">👥 Group</a>
+        <a href="/profile" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 text-slate-200 transition">👤 Profile</a>
+        <button id="logoutBtn" class="px-3 py-1.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 hover:bg-rose-500/25 transition">Log Out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
+    <!-- Welcome Banner -->
+    <section class="rounded-3xl bg-gradient-to-br from-slate-800 via-slate-800/90 to-slate-900 border border-slate-700/80 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="space-y-1.5">
+        <div id="welcomeTitle" class="text-2xl font-bold tracking-tight">Welcome back!</div>
+        <div id="welcomeSub" class="text-xs text-slate-400">Loading your diet profile &amp; delivery zone...</div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span id="dietChip" class="px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold">—</span>
+        <span id="cityChip" class="px-3 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 font-semibold">—</span>
+        <a href="/profile" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 hover:border-orange-500/50 text-slate-200 transition">Edit Preferences →</a>
+      </div>
+    </section>
+
+    <!-- Primary Ordering Actions -->
+    <section class="space-y-3">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Order &amp; Checkout</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <a href="/app" class="hub-card rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:border-orange-500/70 p-5 flex flex-col gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-2xl">🧞</div>
+          <div>
+            <div class="font-bold text-base">Ask Genie AI</div>
+            <p class="text-xs text-slate-400 mt-1">Order in natural language, English or Hinglish, voice supported, with strict diet &amp; allergen guardrails.</p>
+          </div>
+          <span class="mt-auto text-xs font-semibold text-orange-400">Open Genie Chat →</span>
+        </a>
+
+        <a href="/order" class="hub-card rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:border-emerald-500/70 p-5 flex flex-col gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-2xl">🛍️</div>
+          <div>
+            <div class="font-bold text-base">Manual Order</div>
+            <p class="text-xs text-slate-400 mt-1">Browse restaurants within 20 km and pick dishes filtered strictly to your diet (veg, jain, egg, non-veg).</p>
+          </div>
+          <span class="mt-auto text-xs font-semibold text-emerald-400">Browse Menus →</span>
+        </a>
+
+        <a href="/cart" class="hub-card rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:border-amber-500/70 p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <div class="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl">🛒</div>
+            <span id="cartCardStat" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-300">Empty</span>
+          </div>
+          <div>
+            <div class="font-bold text-base">My Cart &amp; Checkout</div>
+            <p class="text-xs text-slate-400 mt-1">Review items, clear your cart, confirm &gt;₹2,000 orders, and pay with Razorpay Test Mode or COD.</p>
+          </div>
+          <span class="mt-auto text-xs font-semibold text-amber-400">Go to Cart &amp; Pay →</span>
+        </a>
+
+        <a href="/orders" class="hub-card rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:border-cyan-500/70 p-5 flex flex-col gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-2xl">📦</div>
+          <div>
+            <div class="font-bold text-base">My Orders &amp; Live Tracking</div>
+            <p class="text-xs text-slate-400 mt-1">View active and past orders, payment receipts, and track your delivery agent moving live on the map.</p>
+          </div>
+          <span class="mt-auto text-xs font-semibold text-cyan-400">Track Orders →</span>
+        </a>
+
+        <a href="/group" class="hub-card rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:border-violet-500/70 p-5 flex flex-col gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-violet-500/20 border border-violet-500/40 flex items-center justify-center text-2xl">👥</div>
+          <div>
+            <div class="font-bold text-base">Group Order</div>
+            <p class="text-xs text-slate-400 mt-1">Create a shared link so friends can add their own diet-safe dishes with automatic split totals.</p>
+          </div>
+          <span class="mt-auto text-xs font-semibold text-violet-400">Start or Join Group →</span>
+        </a>
+
+        <a href="/profile" class="hub-card rounded-2xl bg-slate-800/80 border border-slate-700/80 hover:border-pink-500/70 p-5 flex flex-col gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-2xl">📍</div>
+          <div>
+            <div class="font-bold text-base">Profile &amp; Location</div>
+            <p class="text-xs text-slate-400 mt-1">Update your diet, allergens, default budget, live GPS pin, or switch between the 6 Twiggy cities.</p>
+          </div>
+          <span class="mt-auto text-xs font-semibold text-pink-400">Manage Profile →</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Live Operations / Demo Tools -->
+    <section class="space-y-3">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Live Operations</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <a href="/admin" class="hub-card rounded-2xl bg-slate-800/60 border border-slate-700/70 hover:border-emerald-500/60 p-4 flex items-center gap-4">
+          <div class="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-2xl shrink-0">🍳</div>
+          <div class="flex-1 min-w-0">
+            <div class="font-bold text-sm">Kitchen Dashboard</div>
+            <div class="text-xs text-slate-400">Accept orders, start preparing, dispatch riders, mark delivered.</div>
+          </div>
+          <span class="text-emerald-400 text-sm shrink-0">→</span>
+        </a>
+
+        <a href="/rider" class="hub-card rounded-2xl bg-slate-800/60 border border-slate-700/70 hover:border-cyan-500/60 p-4 flex items-center gap-4">
+          <div class="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-2xl shrink-0">🛵</div>
+          <div class="flex-1 min-w-0">
+            <div class="font-bold text-sm">Delivery Rider App</div>
+            <div class="text-xs text-slate-400">Stream real phone GPS or simulate a live delivery ride on the map.</div>
+          </div>
+          <span class="text-cyan-400 text-sm shrink-0">→</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const token = localStorage.getItem("twiggy_token");
+    if (!token) window.location.href = "/login";
+
+    document.getElementById("logoutBtn").onclick = () => {
+      localStorage.removeItem("twiggy_token");
+      window.location.href = "/login";
+    };
+
+    async function init() {
+      const [meRes, cartRes] = await Promise.all([
+        fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } }),
+        fetch("/api/cart", { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      if (!meRes.ok) {
+        localStorage.removeItem("twiggy_token");
+        window.location.href = "/login";
+        return;
+      }
+      const user = await meRes.json();
+      const cart = await cartRes.json();
+
+      document.getElementById("welcomeTitle").textContent = `Welcome back, ${user.name}!`;
+      const al = (user.allergens && user.allergens.length) ? `Allergens blocked: ${user.allergens.join(", ")}` : "No allergens configured";
+      document.getElementById("welcomeSub").textContent = `${user.address} • ${al} • Budget ₹${user.default_budget}`;
+      document.getElementById("dietChip").textContent = `Diet: ${user.diet}`;
+      document.getElementById("cityChip").textContent = `📍 ${user.city}`;
+
+      const qty = (cart.items || []).reduce((s, i) => s + (i.quantity || 1), 0);
+      if (qty > 0) {
+        const badge = document.getElementById("navCartBadge");
+        badge.textContent = qty;
+        badge.classList.remove("hidden");
+        document.getElementById("cartCardStat").textContent = `${qty} item${qty > 1 ? "s" : ""} • ₹${cart.total}`;
+        document.getElementById("cartCardStat").className = "text-[11px] font-bold px-2.5 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300";
+      }
+    }
+    init();
+  </script>
+</body>
+</html>
