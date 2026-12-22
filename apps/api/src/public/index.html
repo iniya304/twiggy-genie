@@ -6,12 +6,17 @@
   <title>Twiggy Genie — AI Food Ordering</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
     .scroll-thin::-webkit-scrollbar { width: 6px; }
     .scroll-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
     .pulse-dot { animation: pulse 1.5s infinite; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      .leaflet-popup-content-wrapper { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 12px; }
+    .leaflet-popup-tip { background: #1e293b; }
+    .leaflet-container { background: #0f172a; font-family: Inter, system-ui, sans-serif; }
   </style>
 </head>
 <body class="h-screen flex flex-col overflow-hidden">
@@ -83,6 +88,19 @@
         <div id="cartBody" class="text-xs text-slate-400">Your cart is empty. Ask Genie for something tasty!</div>
       </div>
 
+
+      <div id="mapCard" class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold text-sm flex items-center gap-1.5">📍 Restaurant Map</h2>
+          <button id="expandMapBtn" type="button" class="text-[11px] text-orange-300 hover:text-orange-200 underline underline-offset-2">Expand</button>
+        </div>
+        <div id="miniMap" class="h-48 w-full rounded-xl overflow-hidden border border-slate-700"></div>
+        <div id="mapCaption" class="text-[10px] text-slate-400 mt-1.5 flex items-center justify-between">
+          <span><span class="text-blue-400">●</span> You &nbsp;<span class="text-orange-400">●</span> Open &nbsp;<span class="text-slate-500">●</span> Closed</span>
+          <span id="mapDistanceText"></span>
+        </div>
+      </div>
+
       <div id="orderPanel" class="hidden bg-slate-800/70 border border-emerald-500/30 rounded-2xl p-4">
         <div class="flex items-center justify-between mb-2">
           <h2 class="font-semibold text-sm flex items-center gap-1.5">
@@ -102,6 +120,21 @@
       </div>
     </aside>
   </main>
+
+
+  <!-- Expanded Map Modal -->
+  <div id="mapModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl h-[80vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-sm">📍 Restaurants Near You</h3>
+          <div id="modalMapSub" class="text-[11px] text-slate-400">Click any pin to inspect rating, distance &amp; order with Genie</div>
+        </div>
+        <button id="closeMapModal" class="text-slate-400 hover:text-white text-lg px-2">✕</button>
+      </div>
+      <div id="fullMap" class="flex-1 w-full"></div>
+    </div>
+  </div>
 
   <!-- Profile Modal -->
   <div id="profileModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
@@ -192,6 +225,7 @@
       document.getElementById("profileSummary").textContent =
         `${state.profile.diet}${state.profile.allergens.length ? " • no " + state.profile.allergens.join(",") : ""} • ${state.profile.city}`;
       loadSuggestions();
+      loadMapData();
       renderCart(null);
     }
 
@@ -254,6 +288,7 @@
       }
       etaEl.classList.remove("hidden");
       etaEl.textContent = `ETA ~${cart.eta_minutes} min`;
+      if (cart.restaurant?.id) { activeRestId = cart.restaurant.id; if (mapCache && miniMap) drawOnMap(miniMap, miniLayer, mapCache, activeRestId); }
       body.innerHTML = `
         <div class="text-xs font-semibold text-orange-300 mb-2">${escapeHtml(cart.restaurant?.name ?? "")}</div>
         <div class="space-y-2 border-b border-slate-700 pb-2.5">
@@ -299,7 +334,7 @@
       state.orderStream = es;
       es.onmessage = (ev) => {
         const data = JSON.parse(ev.data);
-        if (data.status) updateSteps(data.status);
+        if (data.status) { updateSteps(data.status); animateRiderOnMap(activeRestId, data.status); }
         if (data.status === "DELIVERED" || data.status === "CANCELLED") es.close();
       };
     }
@@ -385,6 +420,127 @@
         sendBtn.disabled = false;
       }
     }
+
+
+    let miniMap = null, fullMap = null, miniLayer = null, fullLayer = null;
+    let mapCache = null, activeRestId = null, riderInterval = null;
+
+    function ensureMap(id, existing) {
+      if (existing) return existing;
+      const m = L.map(id, { zoomControl: id === "fullMap" }).setView([12.9716, 77.5946], 12);
+      L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        maxZoom: 19,
+      }).addTo(m);
+      return m;
+    }
+
+    function popupHtml(r) {
+      const status = r.is_open
+        ? '<span style="color:#34d399;font-weight:600">Open</span>'
+        : '<span style="color:#94a3b8">Closed</span>';
+      return `<div style="font-size:12px;min-width:170px;line-height:1.4">
+        <div style="font-weight:700;font-size:13px">${escapeHtml(r.name)} <span style="color:#94a3b8;font-weight:400">(${r.id})</span></div>
+        <div style="color:#cbd5e1;margin:2px 0">${escapeHtml(r.cuisine)} • ★ ${r.rating} • ${status}</div>
+        <div style="color:#fb923c;margin-bottom:6px">${r.distance_km} km • ~${r.est_eta_minutes} min ETA</div>
+        ${r.is_open ? `<button onclick="window.askGenieForRestaurant('${r.id}','${escapeHtml(r.name).replace(/'/g, "\'")}')" style="width:100%;padding:5px 8px;border-radius:8px;background:#f97316;color:white;font-weight:600;border:none;cursor:pointer">Ask Genie for menu →</button>` : '<div style="font-size:11px;color:#94a3b8">Currently closed</div>'}
+      </div>`;
+    }
+
+    window.askGenieForRestaurant = (id, name) => {
+      document.getElementById("mapModal").classList.add("hidden");
+      sendMessage(`Show me the safe menu for ${name} (${id})`);
+    };
+
+    function drawOnMap(map, layerGroup, data, highlightId) {
+      layerGroup.clearLayers();
+      if (!data || !data.user) return;
+      const u = data.user;
+      const userMarker = L.circleMarker([u.lat, u.lng], {
+        radius: 7, fillColor: "#3b82f6", color: "#ffffff", weight: 2, fillOpacity: 1,
+      }).bindPopup(`<div style="font-size:12px"><b>📍 Delivery Location</b><br>${escapeHtml(u.address)}</div>`);
+      userMarker.addTo(layerGroup);
+
+      const bounds = [[u.lat, u.lng]];
+      let activeRest = null;
+
+      for (const r of data.restaurants) {
+        const isActive = highlightId && r.id === highlightId;
+        if (isActive) activeRest = r;
+        const marker = L.circleMarker([r.lat, r.lng], {
+          radius: isActive ? 9 : 6,
+          fillColor: isActive ? "#10b981" : (r.is_open ? "#f97316" : "#64748b"),
+          color: isActive ? "#ffffff" : "#0f172a",
+          weight: isActive ? 2.5 : 1.5,
+          fillOpacity: r.is_open ? 0.95 : 0.6,
+        }).bindPopup(popupHtml(r));
+        marker.addTo(layerGroup);
+        bounds.push([r.lat, r.lng]);
+      }
+
+      if (activeRest) {
+        L.polyline([[activeRest.lat, activeRest.lng], [u.lat, u.lng]], {
+          color: "#fb923c", weight: 2.5, dashArray: "6 6", opacity: 0.9,
+        }).addTo(layerGroup);
+        map.fitBounds([[activeRest.lat, activeRest.lng], [u.lat, u.lng]], { padding: [32, 32], maxZoom: 14 });
+        document.getElementById("mapDistanceText").textContent = `${activeRest.distance_km} km away`;
+      } else if (bounds.length > 1) {
+        map.fitBounds(bounds, { padding: [22, 22], maxZoom: 13 });
+        document.getElementById("mapDistanceText").textContent = `${data.count} spots`;
+      }
+    }
+
+    function animateRiderOnMap(restId, status) {
+      if (riderInterval) { clearInterval(riderInterval); riderInterval = null; }
+      if (!mapCache || !restId || status !== "OUT_FOR_DELIVERY") return;
+      const r = mapCache.restaurants.find(x => x.id === restId);
+      if (!r) return;
+      const u = mapCache.user;
+      let t = 0;
+      const icon = L.divIcon({ html: '<div style="font-size:18px;line-height:1">🛵</div>', iconSize: [20, 20], className: "" });
+      const riderMini = miniMap ? L.marker([r.lat, r.lng], { icon }).addTo(miniLayer) : null;
+      const riderFull = fullMap ? L.marker([r.lat, r.lng], { icon }).addTo(fullLayer) : null;
+      riderInterval = setInterval(() => {
+        t = Math.min(1, t + 0.04);
+        const lat = r.lat + (u.lat - r.lat) * t;
+        const lng = r.lng + (u.lng - r.lng) * t;
+        if (riderMini) riderMini.setLatLng([lat, lng]);
+        if (riderFull) riderFull.setLatLng([lat, lng]);
+        if (t >= 1) { clearInterval(riderInterval); riderInterval = null; }
+      }, 1500);
+    }
+
+    async function loadMapData() {
+      if (!state.token || typeof L === "undefined") return;
+      try {
+        const res = await fetch(`/api/map/restaurants?city=${encodeURIComponent(state.profile.city)}`, {
+          headers: { Authorization: `Bearer ${state.token}` },
+        });
+        if (!res.ok) return;
+        mapCache = await res.json();
+        miniMap = ensureMap("miniMap", miniMap);
+        if (!miniLayer) miniLayer = L.layerGroup().addTo(miniMap);
+        drawOnMap(miniMap, miniLayer, mapCache, activeRestId);
+        setTimeout(() => miniMap.invalidateSize(), 150);
+        if (fullMap && !document.getElementById("mapModal").classList.contains("hidden")) {
+          if (!fullLayer) fullLayer = L.layerGroup().addTo(fullMap);
+          drawOnMap(fullMap, fullLayer, mapCache, activeRestId);
+          setTimeout(() => fullMap.invalidateSize(), 150);
+        }
+        document.getElementById("modalMapSub").textContent = `${mapCache.count} restaurants in ${mapCache.user.city} • Click any pin to inspect distance & order`;
+      } catch {}
+    }
+
+    document.getElementById("expandMapBtn").onclick = () => {
+      document.getElementById("mapModal").classList.remove("hidden");
+      fullMap = ensureMap("fullMap", fullMap);
+      if (!fullLayer) fullLayer = L.layerGroup().addTo(fullMap);
+      if (mapCache) drawOnMap(fullMap, fullLayer, mapCache, activeRestId);
+      setTimeout(() => fullMap.invalidateSize(), 150);
+    };
+    document.getElementById("closeMapModal").onclick = () => {
+      document.getElementById("mapModal").classList.add("hidden");
+    };
 
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -523,6 +679,7 @@
               window.location.href = "/login";
             };
             loadSuggestions();
+            loadMapData();
             renderCart(null);
             return;
           }

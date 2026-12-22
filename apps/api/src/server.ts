@@ -10,6 +10,8 @@ import { streamSSE } from "hono/streaming";
 import { getRequestListener } from "@hono/node-server";
 import {
   AddToCartInputSchema,
+  calculateEta,
+  sanitizeUntrustedText,
   CancelOrderInputSchema,
   EvalTokenRequestSchema,
   PlaceOrderInputSchema,
@@ -321,6 +323,48 @@ app.get("/api/orders/:id/stream", async (c) => {
       if (tracked.status === "DELIVERED" || tracked.status === "CANCELLED") break;
       await stream.sleep(3000);
     }
+  });
+});
+
+
+// Interactive Map endpoint: returns all restaurants in the user's city with lat/lng, distance, and ETA
+app.get("/api/map/restaurants", requireAuth, async (c) => {
+  const user = c.get("user");
+  const city = c.req.query("city") ?? user.city;
+  const rows = await db.select().from(schema.restaurants);
+  const filtered = rows.filter((r) => r.city.toLowerCase() === city.toLowerCase());
+
+  const restaurants = filtered.map((r) => {
+    const eta = calculateEta({
+      prepMinutes: 15, // baseline avg prep; dish-specific ETA shown in menu/cart
+      restaurantLat: r.lat,
+      restaurantLng: r.lng,
+      userLat: user.lat,
+      userLng: user.lng,
+    });
+    const { sanitized } = sanitizeUntrustedText(r.description);
+    return {
+      id: r.id,
+      name: r.name,
+      city: r.city,
+      cuisine: r.cuisine,
+      description: sanitized,
+      rating: r.rating,
+      is_open: r.isOpen,
+      open_hours: r.openHours,
+      price_band: r.priceBand,
+      lat: r.lat,
+      lng: r.lng,
+      distance_km: eta.distance_km,
+      travel_minutes: eta.travel_minutes,
+      est_eta_minutes: eta.total_eta_minutes,
+    };
+  });
+
+  return c.json({
+    user: { lat: user.lat, lng: user.lng, city: user.city, address: user.address },
+    count: restaurants.length,
+    restaurants,
   });
 });
 
