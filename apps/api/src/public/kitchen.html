@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kitchen Dashboard — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍳</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-lg">🍳</div>
+      <div>
+        <div class="font-bold text-base leading-tight">Twiggy <span class="text-emerald-400">Kitchen Dashboard</span></div>
+        <div class="text-[11px] text-slate-400">Accept, prepare, dispatch &amp; deliver incoming orders live</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="refreshBtn" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-emerald-500/60 transition">↻ Refresh</button>
+      <a href="/app" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">← Genie Chat</a>
+      <a href="/order" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">🛍️ Manual Order</a>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto p-4 space-y-3">
+    <div id="ordersList" class="space-y-3">
+      <div class="text-sm text-slate-400 text-center py-10">Loading incoming orders...</div>
+    </div>
+  </main>
+
+  <script>
+    const NEXT_STEP = {
+      PLACED: { next: "ACCEPTED", label: "✓ Accept Order", color: "bg-emerald-600 hover:bg-emerald-500" },
+      ACCEPTED: { next: "PREPARING", label: "🍳 Start Preparing", color: "bg-amber-600 hover:bg-amber-500" },
+      PREPARING: { next: "OUT_FOR_DELIVERY", label: "🛵 Dispatch Rider", color: "bg-blue-600 hover:bg-blue-500" },
+      OUT_FOR_DELIVERY: { next: "DELIVERED", label: "📦 Mark Delivered", color: "bg-emerald-700 hover:bg-emerald-600" },
+    };
+
+    const STATUS_COLORS = {
+      PLACED: "bg-orange-500/15 text-orange-300 border-orange-500/40",
+      ACCEPTED: "bg-teal-500/15 text-teal-300 border-teal-500/40",
+      PREPARING: "bg-amber-500/15 text-amber-300 border-amber-500/40",
+      OUT_FOR_DELIVERY: "bg-blue-500/15 text-blue-300 border-blue-500/40",
+      DELIVERED: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+      CANCELLED: "bg-rose-500/15 text-rose-300 border-rose-500/40",
+    };
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    async function loadOrders() {
+      const res = await fetch("/api/admin/orders");
+      const data = await res.json();
+      const wrap = document.getElementById("ordersList");
+      const orders = data.orders || [];
+
+      if (orders.length === 0) {
+        wrap.innerHTML = `<div class="bg-slate-800/60 border border-slate-700 rounded-2xl p-8 text-center text-sm text-slate-400">No orders yet. Place one in <b>/order</b> or <b>/app</b> to see it appear here live!</div>`;
+        return;
+      }
+
+      wrap.innerHTML = orders.map(o => {
+        const step = NEXT_STEP[o.status];
+        const badgeCls = STATUS_COLORS[o.status] || "bg-slate-800 text-slate-300 border-slate-700";
+        return `
+          <div class="bg-slate-800/75 border border-slate-700/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1 text-xs">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-mono font-bold text-orange-300">${escapeHtml(o.id)}</span>
+                <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold ${badgeCls}">${escapeHtml(o.status.replaceAll("_", " "))}</span>
+                <span class="text-slate-400">• ₹${o.total} • ~${o.eta_minutes} min ETA</span>
+              </div>
+              <div class="text-slate-200 font-medium">${escapeHtml(o.restaurant_name || o.restaurant_id)}</div>
+              <div class="text-slate-400">Deliver to: ${escapeHtml(o.address)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${step ? `<button onclick="advanceOrder('${o.id}', '${step.next}')" class="px-4 py-2 rounded-xl text-xs font-bold text-white transition ${step.color}">${step.label}</button>` : '<span class="text-xs text-slate-500">Completed</span>'}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.advanceOrder = async (orderId, nextStatus) => {
+      await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      loadOrders();
+    };
+
+    document.getElementById("refreshBtn").onclick = loadOrders;
+    loadOrders();
+    setInterval(loadOrders, 4000);
+  </script>
+</body>
+</html>

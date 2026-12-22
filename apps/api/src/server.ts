@@ -53,6 +53,7 @@ const loginHtml = fs.readFileSync(path.join(__dirname, "public/login.html"), "ut
 const signupHtml = fs.readFileSync(path.join(__dirname, "public/signup.html"), "utf8");
 const groupHtml = fs.readFileSync(path.join(__dirname, "public/group.html"), "utf8");
 const orderHtml = fs.readFileSync(path.join(__dirname, "public/order.html"), "utf8");
+const kitchenHtml = fs.readFileSync(path.join(__dirname, "public/kitchen.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
@@ -65,6 +66,7 @@ app.get("/signup", (c) => c.html(signupHtml));
 app.get("/app", (c) => c.html(indexHtml));
 app.get("/group/:code", (c) => c.html(groupHtml));
 app.get("/order", (c) => c.html(orderHtml));
+app.get("/admin", (c) => c.html(kitchenHtml));
 
 app.get("/health", (c) =>
   c.json({
@@ -668,6 +670,70 @@ app.post("/api/orders", requireAuth, async (c) => {
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   const res = await placeOrder(c.get("user"), parsed.data);
   return c.json(res, res.ok ? 201 : 400);
+});
+
+
+// Restaurant Kitchen Dashboard API (demo-friendly live order status controls)
+app.get("/api/admin/orders", async (c) => {
+  const allOrders = await db.select().from(schema.orders);
+  const allRests = await db.select().from(schema.restaurants);
+  const restMap = new Map(allRests.map((r) => [r.id, r.name]));
+
+  const sorted = allOrders
+    .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime())
+    .slice(0, 30)
+    .map((o) => ({
+      id: o.id,
+      restaurant_id: o.restaurantId,
+      restaurant_name: restMap.get(o.restaurantId) ?? o.restaurantId,
+      status: o.status,
+      total: o.total,
+      eta_minutes: o.etaMinutes,
+      address: o.address,
+      placed_at: o.placedAt.toISOString(),
+    }));
+
+  return c.json({ orders: sorted });
+});
+
+app.post("/api/admin/orders/:id/status", async (c) => {
+  const orderId = c.req.param("id");
+  const body = await c.req.json();
+  const nextStatus = String(body?.status ?? "").toUpperCase();
+  const allowed = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"];
+  if (!allowed.includes(nextStatus)) {
+    return c.json({ error: "Invalid status." }, 400);
+  }
+
+  const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
+  if (!order) return c.json({ error: "Order not found." }, 404);
+
+  // Backdate placedAt when advancing manually so deriveOrderStatus doesn't revert it
+  const minElapsedSec: Record<string, number> = {
+    PLACED: 0,
+    ACCEPTED: 20,
+    PREPARING: 45,
+    OUT_FOR_DELIVERY: 80,
+    DELIVERED: 130,
+  };
+  const nextPlacedAt =
+    nextStatus in minElapsedSec
+      ? new Date(Math.min(order.placedAt.getTime(), Date.now() - minElapsedSec[nextStatus] * 1000))
+      : order.placedAt;
+
+  await db
+    .update(schema.orders)
+    .set({ status: nextStatus, placedAt: nextPlacedAt, updatedAt: new Date() })
+    .where(eq(schema.orders.id, orderId));
+
+  await db.insert(schema.orderEvents).values({
+    id: `oe_${crypto.randomUUID().slice(0, 12)}`,
+    orderId,
+    status: nextStatus,
+    message: `Kitchen updated order to ${nextStatus}.`,
+  });
+
+  return c.json({ ok: true, order_id: orderId, status: nextStatus });
 });
 
 app.get("/api/orders/:id", requireAuth, async (c) => {
