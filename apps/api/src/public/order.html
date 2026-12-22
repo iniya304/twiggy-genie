@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manual Order — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-lg">🛍️</div>
+      <div>
+        <div class="font-bold text-base leading-tight">Twiggy <span class="text-orange-400">Manual Order</span></div>
+        <div class="text-[11px] text-slate-400">Strict diet &amp; allergen filtering enforced in code</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <span id="userPill" class="text-xs px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">Loading profile...</span>
+      <a href="/app" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition whitespace-nowrap">
+        ← Back to Genie Chat
+      </a>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <!-- Left: Restaurants List (3 cols) -->
+    <section class="lg:col-span-4 bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 flex flex-col max-h-[82vh]">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <h2 class="font-bold text-sm">1. Choose Restaurant</h2>
+        <span id="restCount" class="text-[11px] text-slate-400"></span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mb-3 text-xs">
+        <input id="searchRest" type="text" placeholder="Search restaurant..." class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-orange-500" />
+        <select id="cuisineFilter" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white outline-none">
+          <option value="">All Cuisines</option>
+          <option>Biryani</option><option>Chinese</option><option>Desserts</option>
+          <option>Healthy</option><option>North Indian</option><option>Seafood</option>
+          <option>South Indian</option><option>Street Food</option>
+        </select>
+      </div>
+      <div id="restList" class="flex-1 overflow-y-auto scroll-thin space-y-2 pr-1 text-xs"></div>
+    </section>
+
+    <!-- Middle: Diet-Filtered Menu (5 cols) -->
+    <section class="lg:col-span-5 bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 flex flex-col max-h-[82vh]">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div>
+          <h2 id="menuTitle" class="font-bold text-sm">2. Select Dishes</h2>
+          <p id="menuDietBadge" class="text-[11px] text-emerald-300 mt-0.5"></p>
+        </div>
+        <select id="dietSelect" class="text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white outline-none">
+          <option value="veg">Veg only</option>
+          <option value="jain">Jain only</option>
+          <option value="eggetarian">Eggetarian (Veg + Egg)</option>
+          <option value="nonveg">All (Non-Veg + Veg)</option>
+        </select>
+      </div>
+      <div id="menuToast" class="hidden mb-2 text-xs rounded-xl px-3 py-2 border"></div>
+      <div id="dishList" class="flex-1 overflow-y-auto scroll-thin space-y-2 pr-1 text-xs">
+        <div class="text-slate-400 p-4 text-center">Select a restaurant on the left to browse its diet-safe menu.</div>
+      </div>
+    </section>
+
+    <!-- Right: Cart & Payment (3 cols) -->
+    <aside class="lg:col-span-3 space-y-4">
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 text-xs">
+        <h2 class="font-bold text-sm mb-3">3. Cart &amp; Payment</h2>
+        <div id="cartSummary" class="text-slate-400">Your cart is empty.</div>
+
+        <div id="paymentSection" class="hidden mt-4 pt-3 border-t border-slate-700 space-y-3">
+          <label class="block space-y-1">
+            <span class="text-slate-300 font-medium">Delivery Address</span>
+            <input id="deliveryAddr" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-orange-500" />
+          </label>
+
+          <div class="space-y-1.5">
+            <span class="text-slate-300 font-medium block">Payment Method (Demo)</span>
+            <label class="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-2 rounded-xl cursor-pointer">
+              <input type="radio" name="payMethod" value="UPI" checked class="accent-orange-500" />
+              <span>📱 UPI (GPay / PhonePe)</span>
+            </label>
+            <label class="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-2 rounded-xl cursor-pointer">
+              <input type="radio" name="payMethod" value="CARD" class="accent-orange-500" />
+              <span>💳 Debit / Credit Card</span>
+            </label>
+            <label class="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-2 rounded-xl cursor-pointer">
+              <input type="radio" name="payMethod" value="COD" class="accent-orange-500" />
+              <span>💵 Cash on Delivery</span>
+            </label>
+          </div>
+
+          <label id="highValueWrap" class="hidden flex items-start gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-200 p-2.5 rounded-xl cursor-pointer">
+            <input id="highValueCheck" type="checkbox" class="accent-amber-500 mt-0.5" />
+            <span>Total exceeds ₹2,000. I confirm placing this high-value order.</span>
+          </label>
+
+          <div id="payMsg" class="hidden rounded-xl px-3 py-2 border"></div>
+
+          <button id="payBtn" type="button" class="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-sm font-bold text-white transition shadow-lg">
+            Proceed to Pay &amp; Place Order
+          </button>
+        </div>
+      </div>
+
+      <!-- Order Confirmation / Live Tracking -->
+      <div id="orderConfirmCard" class="hidden bg-slate-800/80 border border-emerald-500/40 rounded-2xl p-4 text-xs space-y-2">
+        <div class="font-bold text-sm text-emerald-300">✅ Order Confirmed!</div>
+        <div id="orderConfirmDetails" class="text-slate-200 space-y-1"></div>
+        <div id="orderLiveSteps" class="space-y-1.5 pt-2 border-t border-slate-700"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const ORDER_FLOW = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+    const DIET_LABELS = {
+      veg: "Showing ONLY Veg dishes",
+      jain: "Showing ONLY Jain-friendly dishes",
+      eggetarian: "Showing ONLY Veg & Egg dishes",
+      nonveg: "Showing ALL dishes (Non-Veg + Egg + Veg)",
+    };
+
+    let state = { token: null, user: null, restaurants: [], selectedRestId: null, diet: "veg", cart: null, stream: null };
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function showToast(msg, ok = true) {
+      const el = document.getElementById("menuToast");
+      el.className = ok
+        ? "mb-2 text-xs rounded-xl px-3 py-2 border bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+        : "mb-2 text-xs rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300";
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 4500);
+    }
+
+    async function ensureSession() {
+      const saved = localStorage.getItem("twiggy_token");
+      if (saved) {
+        const res = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${saved}` } });
+        if (res.ok) {
+          state.token = saved;
+          state.user = await res.json();
+        }
+      }
+      if (!state.token) {
+        const res = await fetch("/api/eval/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 }),
+        });
+        const d = await res.json();
+        state.token = d.token;
+        const me = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${state.token}` } });
+        state.user = await me.json();
+      }
+      state.diet = state.user.diet || "veg";
+      document.getElementById("dietSelect").value = state.diet;
+      document.getElementById("deliveryAddr").value = state.user.address || "";
+      document.getElementById("userPill").textContent =
+        `${state.user.name} • ${state.diet}${state.user.allergens?.length ? " • no " + state.user.allergens.join(",") : ""} • ${state.user.city}`;
+      updateDietBadge();
+      await Promise.all([loadRestaurants(), loadCart()]);
+    }
+
+    function updateDietBadge() {
+      document.getElementById("menuDietBadge").textContent =
+        DIET_LABELS[state.diet] + (state.user?.allergens?.length ? ` • Excluding ${state.user.allergens.join(", ")}` : "");
+    }
+
+    async function loadRestaurants() {
+      const res = await fetch(`/api/map/restaurants?city=${encodeURIComponent(state.user.city)}`, {
+        headers: { Authorization: `Bearer ${state.token}` },
+      });
+      const data = await res.json();
+      state.restaurants = data.restaurants || [];
+      renderRestaurants();
+    }
+
+    function renderRestaurants() {
+      const q = document.getElementById("searchRest").value.trim().toLowerCase();
+      const cuisine = document.getElementById("cuisineFilter").value.toLowerCase();
+      const filtered = state.restaurants.filter(r => {
+        if (q && !r.name.toLowerCase().includes(q) && !r.cuisine.toLowerCase().includes(q)) return false;
+        if (cuisine && r.cuisine.toLowerCase() !== cuisine) return false;
+        return true;
+      });
+      document.getElementById("restCount").textContent = `${filtered.length} found`;
+
+      const list = document.getElementById("restList");
+      list.innerHTML = filtered.map(r => {
+        const selected = r.id === state.selectedRestId;
+        const outOfRange = r.within_radius === false;
+        const badge = outOfRange
+          ? '<span class="text-rose-300 font-semibold">delivery not possible -- more distance</span>'
+          : r.is_open
+            ? `<span class="text-emerald-300">Open • ~${r.est_eta_minutes} min</span>`
+            : '<span class="text-slate-500">Closed</span>';
+        return `
+          <button type="button" onclick="selectRestaurant('${r.id}')"
+            class="w-full text-left p-3 rounded-xl border transition ${
+              selected
+                ? "bg-orange-500/15 border-orange-500"
+                : "bg-slate-900 border-slate-700/80 hover:border-orange-500/50"
+            }">
+            <div class="flex justify-between gap-2 font-semibold text-white">
+              <span>${escapeHtml(r.name)}</span>
+              <span class="text-amber-300 shrink-0">★ ${r.rating}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(r.cuisine)} • ${r.distance_km} km</div>
+            <div class="text-[10px] mt-1">${badge}</div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    window.selectRestaurant = async (restId) => {
+      state.selectedRestId = restId;
+      renderRestaurants();
+      const rest = state.restaurants.find(r => r.id === restId);
+      document.getElementById("menuTitle").textContent = rest ? `${rest.name} Menu` : "2. Select Dishes";
+
+      const res = await fetch(
+        `/api/restaurants/${encodeURIComponent(restId)}/menu?diet=${encodeURIComponent(state.diet)}&safe_only=true`,
+        { headers: { Authorization: `Bearer ${state.token}` } }
+      );
+      const data = await res.json();
+      const dishes = data.dishes || [];
+      const blocked = rest && (!rest.is_open || rest.within_radius === false);
+
+      const list = document.getElementById("dishList");
+      if (dishes.length === 0) {
+        list.innerHTML = `<div class="text-slate-400 p-4 text-center">No dishes match <b>${escapeHtml(state.diet)}</b> &amp; your allergen filters at this restaurant.</div>`;
+        return;
+      }
+
+      list.innerHTML = dishes.map(d => `
+        <div class="bg-slate-900 border border-slate-700/80 rounded-xl p-3 flex items-center justify-between gap-3">
+          <div>
+            <div class="font-semibold text-white flex items-center gap-1.5">
+              <span>${d.veg_type === "veg" ? "🟢" : d.veg_type === "egg" ? "🟡" : "🔴"}</span>
+              <span>${escapeHtml(d.name)}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              ${escapeHtml(d.veg_type)}${d.jain_friendly ? " • jain" : ""} • Spice ${d.spice_level}/5 • ~${d.eta_minutes} min
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-bold text-orange-300">₹${d.price}</span>
+            <button type="button" ${blocked ? "disabled" : ""} onclick="addDishToCart('${d.id}')"
+              class="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 disabled:bg-slate-700 disabled:text-slate-400 text-white font-semibold transition">
+              + Add
+            </button>
+          </div>
+        </div>
+      `).join("");
+    };
+
+    window.addDishToCart = async (dishId) => {
+      const res = await fetch("/api/cart/items", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${state.token}`,
+        },
+        body: JSON.stringify({ dish_id: dishId, quantity: 1 }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(`🛡️ Blocked: ${data.message || data.error}`, false);
+        return;
+      }
+      showToast("✓ Added to cart!");
+      renderCart(data.cart);
+    };
+
+    async function loadCart() {
+      const res = await fetch("/api/cart", { headers: { Authorization: `Bearer ${state.token}` } });
+      renderCart(await res.json());
+    }
+
+    function renderCart(cart) {
+      state.cart = cart;
+      const box = document.getElementById("cartSummary");
+      const paySec = document.getElementById("paymentSection");
+      if (!cart || !cart.items || cart.items.length === 0) {
+        box.innerHTML = `<div class="text-slate-400">Your cart is empty. Pick a restaurant &amp; dish to begin.</div>`;
+        paySec.classList.add("hidden");
+        return;
+      }
+      paySec.classList.remove("hidden");
+      document.getElementById("highValueWrap").classList.toggle("hidden", !cart.requires_high_value_confirm);
+
+      box.innerHTML = `
+        <div class="font-semibold text-orange-300 mb-2">${escapeHtml(cart.restaurant?.name || "")} • ~${cart.eta_minutes} min ETA</div>
+        <div class="space-y-1.5 border-b border-slate-700 pb-2">
+          ${cart.items.map(i => `
+            <div class="flex justify-between text-slate-200">
+              <span>${i.quantity}× ${escapeHtml(i.name)}</span>
+              <span>₹${i.line_total}</span>
+            </div>
+          `).join("")}
+        </div>
+        <div class="space-y-1 pt-2 text-slate-400">
+          <div class="flex justify-between"><span>Subtotal</span><span>₹${cart.subtotal}</span></div>
+          <div class="flex justify-between"><span>Delivery Fee</span><span>₹${cart.delivery_fee}</span></div>
+          <div class="flex justify-between"><span>Taxes (5%)</span><span>₹${cart.taxes}</span></div>
+          <div class="flex justify-between text-white font-bold text-sm pt-1"><span>Total</span><span>₹${cart.total}</span></div>
+        </div>
+      `;
+    }
+
+    document.getElementById("payBtn").onclick = async () => {
+      const msg = document.getElementById("payMsg");
+      msg.classList.add("hidden");
+      const btn = document.getElementById("payBtn");
+      btn.disabled = true;
+
+      const addr = document.getElementById("deliveryAddr").value.trim() || state.user.address;
+      const payMethod = document.querySelector("input[name='payMethod']:checked")?.value || "UPI";
+      const highValOk = document.getElementById("highValueCheck").checked;
+
+      // Step 1: Official preview_order -> cart-hash confirmation_id
+      const prevRes = await fetch("/api/orders/preview", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${state.token}`,
+        },
+        body: JSON.stringify({ address: addr }),
+      });
+      const prev = await prevRes.json();
+      if (!prevRes.ok || !prev.confirmation_id) {
+        msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300";
+        msg.textContent = prev.message || "Could not preview order.";
+        msg.classList.remove("hidden");
+        btn.disabled = false;
+        return;
+      }
+
+      if (prev.requires_high_value_confirm && !highValOk) {
+        msg.className = "rounded-xl px-3 py-2 border bg-amber-500/15 border-amber-500/40 text-amber-200";
+        msg.textContent = "Please tick the high-value confirmation box above (total > ₹2,000).";
+        msg.classList.remove("hidden");
+        btn.disabled = false;
+        return;
+      }
+
+      // Step 2: Official place_order with confirmation_id
+      const ordRes = await fetch("/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${state.token}`,
+        },
+        body: JSON.stringify({
+          confirmation_id: prev.confirmation_id,
+          high_value_confirmed: highValOk,
+        }),
+      });
+      const ord = await ordRes.json();
+      btn.disabled = false;
+
+      if (!ordRes.ok) {
+        msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300";
+        msg.textContent = ord.message || "Order placement failed.";
+        msg.classList.remove("hidden");
+        return;
+      }
+
+      // Clear cart view & start live SSE order tracking
+      renderCart(null);
+      document.getElementById("orderConfirmCard").classList.remove("hidden");
+      document.getElementById("orderConfirmDetails").innerHTML = `
+        <div>Order ID: <b class="font-mono text-orange-300">${ord.order_id}</b></div>
+        <div>Paid via: <b>${payMethod} (Demo)</b> • Total: <b>₹${ord.total}</b></div>
+        <div>ETA: <b>~${ord.eta_minutes} min</b></div>
+      `;
+      startTracking(ord.order_id);
+    };
+
+    function startTracking(orderId) {
+      if (state.stream) state.stream.close();
+      const renderSteps = (status) => {
+        const idx = ORDER_FLOW.indexOf(status);
+        document.getElementById("orderLiveSteps").innerHTML = ORDER_FLOW.map((s, i) => `
+          <div class="flex items-center gap-2 text-[11px] ${i <= idx ? "text-emerald-300" : "text-slate-500"}">
+            <span>${i <= idx ? "✓" : "○"}</span>
+            <span>${s.replaceAll("_", " ")}</span>
+          </div>
+        `).join("");
+      };
+      renderSteps("PLACED");
+      const es = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/stream?token=${encodeURIComponent(state.token)}`);
+      state.stream = es;
+      es.onmessage = (ev) => {
+        const d = JSON.parse(ev.data);
+        if (d.status) renderSteps(d.status);
+        if (d.status === "DELIVERED" || d.status === "CANCELLED") es.close();
+      };
+    }
+
+    document.getElementById("dietSelect").onchange = async (e) => {
+      state.diet = e.target.value;
+      updateDietBadge();
+      if (state.selectedRestId) await selectRestaurant(state.selectedRestId);
+    };
+    document.getElementById("searchRest").oninput = renderRestaurants;
+    document.getElementById("cuisineFilter").onchange = renderRestaurants;
+
+    ensureSession();
+  </script>
+</body>
+</html>

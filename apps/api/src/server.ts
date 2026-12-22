@@ -52,6 +52,7 @@ const splashHtml = fs.readFileSync(path.join(__dirname, "public/splash.html"), "
 const loginHtml = fs.readFileSync(path.join(__dirname, "public/login.html"), "utf8");
 const signupHtml = fs.readFileSync(path.join(__dirname, "public/signup.html"), "utf8");
 const groupHtml = fs.readFileSync(path.join(__dirname, "public/group.html"), "utf8");
+const orderHtml = fs.readFileSync(path.join(__dirname, "public/order.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
@@ -63,6 +64,7 @@ app.get("/auth", (c) => c.html(loginHtml));
 app.get("/signup", (c) => c.html(signupHtml));
 app.get("/app", (c) => c.html(indexHtml));
 app.get("/group/:code", (c) => c.html(groupHtml));
+app.get("/order", (c) => c.html(orderHtml));
 
 app.get("/health", (c) =>
   c.json({
