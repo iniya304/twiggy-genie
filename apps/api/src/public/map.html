@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant Map — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗺️</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            slate: { 950:'#0a0a0a', 900:'#0f0f0f', 800:'#1a1a1a', 700:'#2e2e2e', 600:'#444440', 500:'#6e6c66', 400:'#8e8b84', 300:'#b5b1a8', 200:'#d8d4cc', 100:'#f0ece4', 50:'#f7f5f0' },
+            orange: { 300:'#ff9075', 400:'#ff7050', 500:'#ff5b37', 600:'#e24826', 700:'#c0391b' }
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { background: #0f0f0f !important; color: #f0ece4 !important; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .leaflet-container { background: #0f0f0f !important; border-radius: 16px; }
+    .leaflet-tile-pane { filter: brightness(0.75) contrast(1.1) invert(1) hue-rotate(190deg) saturate(0.7); }
+    .leaflet-popup-content-wrapper { background: #1a1a1a !important; color: #f0ece4 !important; border: 1px solid #2e2e2e !important; border-radius: 12px; }
+    .leaflet-popup-tip { background: #1a1a1a !important; }
+    .scroll-thin::-webkit-scrollbar { width: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-30 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <a href="/home" class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center text-lg">🗺️</div>
+        <div>
+          <div class="font-bold text-base leading-tight">Restaurant <span class="text-orange-400">Map</span></div>
+          <div class="text-[11px] text-slate-400">20 km delivery zone • Click anywhere on the map to move your pin</div>
+        </div>
+      </a>
+      <nav class="flex flex-wrap items-center gap-1.5 text-xs">
+        <a href="/home" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🏠 Home</a>
+        <a href="/map" class="px-3 py-1.5 rounded-full bg-orange-500/20 border border-orange-500/50 text-orange-300 font-semibold">🗺️ Map</a>
+        <a href="/app" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🧞 Genie</a>
+        <a href="/order" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🛍️ Order</a>
+        <a href="/cart" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">🛒 Cart</a>
+        <a href="/orders" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">📦 Orders</a>
+        <a href="/profile" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/50 transition">👤 Profile</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <!-- Left Sidebar List -->
+    <section class="lg:col-span-4 bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col max-h-[82vh] space-y-3 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-bold text-sm">Nearby Restaurants</h2>
+        <span id="zoneStats" class="text-[11px] text-slate-400"></span>
+      </div>
+
+      <div class="flex gap-1.5">
+        <button id="gpsBtn" class="flex-1 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold transition">🎯 My Live GPS</button>
+        <select id="cityJump" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-slate-100 outline-none">
+          <option value="">Jump city...</option>
+          <option value="Bengaluru">Bengaluru</option>
+          <option value="Chennai">Chennai</option>
+          <option value="Delhi">Delhi</option>
+          <option value="Hyderabad">Hyderabad</option>
+          <option value="Mumbai">Mumbai</option>
+          <option value="Pune">Pune</option>
+        </select>
+      </div>
+
+      <div class="flex gap-1.5 text-[11px]">
+        <button onclick="setFilter('all')" id="tabAll" class="flex-1 py-1.5 rounded-lg bg-orange-500/20 border border-orange-500/50 text-orange-300 font-semibold">All</button>
+        <button onclick="setFilter('in')" id="tabIn" class="flex-1 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">≤ 20 km</button>
+        <button onclick="setFilter('out')" id="tabOut" class="flex-1 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300">&gt; 20 km</button>
+      </div>
+
+      <div id="restList" class="flex-1 overflow-y-auto scroll-thin space-y-2 pr-1"></div>
+    </section>
+
+    <!-- Right Full Map -->
+    <section class="lg:col-span-8 bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2">
+      <div id="map" class="w-full h-[74vh] min-h-[420px] border border-slate-700"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 px-1">
+        <div class="flex items-center gap-4 flex-wrap">
+          <span>📍 You</span>
+          <span class="text-emerald-300">● Open (≤ 20 km)</span>
+          <span class="text-slate-400">● Closed</span>
+          <span class="text-rose-300">● Out of range (&gt; 20 km)</span>
+        </div>
+        <span id="locLabel">Loading map...</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const token = localStorage.getItem("twiggy_token");
+    if (!token) window.location.href = "/login";
+    const CITIES = {
+      Bengaluru: { lat: 12.9716, lng: 77.5946 },
+      Chennai: { lat: 13.0827, lng: 80.2707 },
+      Delhi: { lat: 28.6139, lng: 77.2090 },
+      Hyderabad: { lat: 17.3850, lng: 78.4867 },
+      Mumbai: { lat: 19.0760, lng: 72.8777 },
+      Pune: { lat: 18.5204, lng: 73.8567 },
+    };
+
+    let map = null, layer = null, mapData = null, filterMode = "all";
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function initMap(lat, lng) {
+      if (map) return;
+      map = L.map("map").setView([lat, lng], 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19,
+      }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+
+      map.on("click", async (e) => {
+        await updateLocation({ lat: e.latlng.lat, lng: e.latlng.lng });
+      });
+    }
+
+    async function updateLocation(payload) {
+      const res = await fetch("/api/location", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) await loadMap();
+    }
+
+    window.setFilter = (mode) => {
+      filterMode = mode;
+      ["all", "in", "out"].forEach(m => {
+        const el = document.getElementById(m === "all" ? "tabAll" : m === "in" ? "tabIn" : "tabOut");
+        el.className = m === mode
+          ? "flex-1 py-1.5 rounded-lg bg-orange-500/20 border border-orange-500/50 text-orange-300 font-semibold"
+          : "flex-1 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300";
+      });
+      renderList();
+    };
+
+    function renderList() {
+      if (!mapData) return;
+      let items = mapData.restaurants || [];
+      if (filterMode === "in") items = items.filter(r => r.within_radius);
+      if (filterMode === "out") items = items.filter(r => !r.within_radius);
+
+      const wrap = document.getElementById("restList");
+      if (items.length === 0) {
+        wrap.innerHTML = `<div class="text-slate-400 text-center py-8">No restaurants in this filter. Try jumping to a demo city center above!</div>`;
+        return;
+      }
+
+      wrap.innerHTML = items.map(r => {
+        const statusTxt = !r.within_radius
+          ? `<span class="text-rose-300 font-semibold">delivery not possible -- more distance</span>`
+          : r.is_open
+            ? `<span class="text-emerald-300">Open • ~${r.est_eta_minutes} min ETA</span>`
+            : `<span class="text-slate-500">Closed</span>`;
+        return `
+          <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 space-y-1.5">
+            <div class="flex justify-between gap-2 font-semibold text-slate-100">
+              <button onclick="focusRest(${r.lat}, ${r.lng})" class="text-left hover:text-orange-400 transition">${escapeHtml(r.name)}</button>
+              <span class="text-amber-300 shrink-0">★ ${r.rating}</span>
+            </div>
+            <div class="text-[11px] text-slate-400">${escapeHtml(r.cuisine)} • ${r.distance_km} km • ${escapeHtml(r.city)}</div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <span class="text-[10px]">${statusTxt}</span>
+              <a href="/order" class="text-[10px] font-bold text-orange-400 hover:underline shrink-0">Menu →</a>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.focusRest = (lat, lng) => {
+      if (map) map.setView([lat, lng], 15);
+    };
+
+    async function loadMap() {
+      const res = await fetch("/api/map/restaurants", { headers: { Authorization: `Bearer ${token}` } });
+      if (res.status === 401) { localStorage.removeItem("twiggy_token"); window.location.href = "/login"; return; }
+      mapData = await res.json();
+      const u = mapData.user;
+
+      initMap(u.lat, u.lng);
+      layer.clearLayers();
+
+      document.getElementById("zoneStats").textContent = `${mapData.within_radius_count} in • ${mapData.out_of_range_count} out`;
+      document.getElementById("locLabel").textContent = `📍 ${u.city} (${u.lat.toFixed(4)}, ${u.lng.toFixed(4)})`;
+
+      // 20 km dashed delivery ring
+      L.circle([u.lat, u.lng], {
+        radius: 20000,
+        color: "#ff5b37",
+        weight: 2,
+        dashArray: "8, 8",
+        fillColor: "#ff5b37",
+        fillOpacity: 0.06,
+      }).addTo(layer);
+
+      // User marker
+      L.marker([u.lat, u.lng], {
+        icon: L.divIcon({ className: "", html: '<div style="font-size:24px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.7))">📍</div>', iconSize: [28, 28], iconAnchor: [14, 14] }),
+      }).addTo(layer).bindPopup(`<b>Your Location</b><br/>${escapeHtml(u.address)}`);
+
+      // Restaurant pins
+      for (const r of (mapData.restaurants || [])) {
+        const color = !r.within_radius ? "#fb7185" : r.is_open ? "#34d399" : "#6e6c66";
+        L.circleMarker([r.lat, r.lng], {
+          radius: r.within_radius ? 7 : 5,
+          color: "#0f0f0f",
+          weight: 1.5,
+          fillColor: color,
+          fillOpacity: 0.9,
+        }).addTo(layer).bindPopup(`
+          <div style="font-size:12px">
+            <b>${escapeHtml(r.name)}</b> (★${r.rating})<br/>
+            ${escapeHtml(r.cuisine)} • ${r.distance_km} km<br/>
+            ${!r.within_radius ? '<span style="color:#fb7185">delivery not possible -- more distance</span>' : r.is_open ? `<span style="color:#34d399">Open • ~${r.est_eta_minutes} min</span>` : 'Closed'}<br/>
+            <a href="/order" style="color:#ff5b37;font-weight:bold">Open Manual Order →</a>
+          </div>
+        `);
+      }
+
+      map.setView([u.lat, u.lng], mapData.within_radius_count > 0 ? 12 : 7);
+      renderList();
+    }
+
+    document.getElementById("gpsBtn").onclick = () => {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (p) => updateLocation({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        (e) => alert("GPS error: " + e.message),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    };
+
+    document.getElementById("cityJump").onchange = (e) => {
+      const city = e.target.value;
+      if (!city || !CITIES[city]) return;
+      updateLocation({ city, lat: CITIES[city].lat, lng: CITIES[city].lng, address: `${city} City Center (Demo)` });
+      e.target.value = "";
+    };
+
+    loadMap();
+  </script>
+</body>
+</html>

@@ -71,6 +71,8 @@
         Loading weather...
       </div>
       <a href="/home" class="text-xs px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition whitespace-nowrap shrink-0">🏠 Home</a>
+        <a href="/map" class="text-xs px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition whitespace-nowrap shrink-0">🗺️ Map</a>
+        <button id="clearChatBtn" type="button" class="text-xs px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-rose-500/60 text-slate-300 transition whitespace-nowrap shrink-0">🗑️ Clear</button>
         <a href="/order" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition whitespace-nowrap shrink-0">🛍️ Manual Order</a>
       <button id="ttsToggle" class="text-xs px-2.5 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 transition" title="Toggle Voice Output">
         🔇 Voice Off
@@ -385,12 +387,56 @@
       };
     }
 
+
+    function chatStorageKey() {
+      const id = state.profile?.email || state.profile?.city || "guest";
+      return `twiggy_chat_${id}`;
+    }
+    function saveChatHistory() {
+      try {
+        localStorage.setItem(chatStorageKey(), JSON.stringify(state.messages.slice(-60)));
+      } catch {}
+    }
+    function restoreChatHistory() {
+      try {
+        const raw = localStorage.getItem(chatStorageKey());
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+        if (!Array.isArray(saved) || saved.length === 0) return false;
+        state.messages = saved;
+        chatLog.innerHTML = "";
+        for (const m of saved) {
+          if (m.role === "user") appendUserBubble(m.content);
+          else appendAssistantBubble(m.content);
+        }
+        return true;
+      } catch { return false; }
+    }
+    async function refreshCartFromServer() {
+      if (!state.token) return;
+      try {
+        const res = await fetch("/api/cart", { headers: { Authorization: `Bearer ${state.token}` } });
+        if (res.ok) renderCart(await res.json());
+      } catch {}
+    }
+    const _clearChatBtn = document.getElementById("clearChatBtn");
+    if (_clearChatBtn) {
+      _clearChatBtn.onclick = () => {
+        if (!confirm("Clear chat history?")) return;
+        state.messages = [];
+        try { localStorage.removeItem(chatStorageKey()); } catch {}
+        chatLog.innerHTML = "";
+        appendAssistantBubble("Chat cleared! What would you like to eat?");
+      };
+    }
+
     async function sendMessage(text) {
       if (!text.trim() || !state.token) return;
       chatInput.value = "";
       sendBtn.disabled = true;
       appendUserBubble(text);
       state.messages.push({ role: "user", content: text });
+      saveChatHistory();
 
       const traceBox = createToolTraceBox();
       const thinking = document.createElement("div");
@@ -454,6 +500,7 @@
             } else if (ev.type === "text") {
               appendAssistantBubble(ev.delta);
               state.messages.push({ role: "assistant", content: ev.delta });
+              saveChatHistory();
             } else if (ev.type === "error") {
               appendAssistantBubble("⚠️ " + ev.message);
             }
@@ -825,6 +872,7 @@
             const me = await meRes.json();
             state.token = savedToken;
             state.profile = {
+              email: me.email,
               city: me.city,
               diet: me.diet,
               allergens: me.allergens || [],
@@ -839,7 +887,8 @@
             };
             loadSuggestions();
             loadMapData();
-            renderCart(null);
+            await refreshCartFromServer();
+            restoreChatHistory();
             return;
           }
         } catch {}
