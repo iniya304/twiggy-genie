@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Delivery Tracking — Twiggy Genie</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛵</text></svg>" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .leaflet-container { background: #0f172a; border-radius: 16px; }
+    .leaflet-tile-pane { filter: brightness(0.78) contrast(1.08) invert(1) hue-rotate(190deg) saturate(0.8); }
+    .leaflet-popup-content-wrapper { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 12px; }
+    .leaflet-popup-tip { background: #1e293b; }
+    .pin-emoji { display: flex; align-items: center; justify-content: center; font-size: 24px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+    .rider-pulse { animation: pulse 1.6s infinite; }
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-900/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-lg">🛵</div>
+      <div>
+        <div class="font-bold text-base leading-tight">Live <span class="text-cyan-400">Delivery Tracking</span></div>
+        <div id="orderHeaderSub" class="text-[11px] text-slate-400 font-mono">Loading order...</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <a href="/rider" target="_blank" class="text-xs px-3 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25 transition">📱 Open Rider App</a>
+      <a href="/admin" target="_blank" class="text-xs px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 transition">🍳 Kitchen</a>
+      <a href="/order" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">← Orders</a>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <!-- Left: Live Map -->
+    <section class="lg:col-span-8 bg-slate-800/70 border border-slate-700/70 rounded-2xl p-3 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-2">
+          <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+          <span id="statusBanner" class="text-sm font-bold text-white">Connecting to live tracker...</span>
+        </div>
+        <div id="etaBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-orange-300">ETA --</div>
+      </div>
+      <div id="trackMap" class="w-full h-[460px] border border-slate-700/80"></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 px-1">
+        <div class="flex items-center gap-4">
+          <span>🍽️ Restaurant</span>
+          <span>🛵 Delivery Agent</span>
+          <span>📍 Your Location</span>
+        </div>
+        <div id="riderUpdated">Waiting for GPS ping...</div>
+      </div>
+    </section>
+
+    <!-- Right: Status Timeline, Rider Card, Payment Receipt -->
+    <aside class="lg:col-span-4 space-y-4">
+      <!-- Status Stepper -->
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 space-y-3">
+        <h2 class="font-bold text-sm">Order Status</h2>
+        <div id="statusSteps" class="space-y-2.5 text-xs"></div>
+      </div>
+
+      <!-- Rider Card -->
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 space-y-2 text-xs">
+        <h2 class="font-bold text-sm">Delivery Agent</h2>
+        <div id="riderCard" class="text-slate-300 space-y-1">Assigning rider...</div>
+      </div>
+
+      <!-- Payment Receipt Card -->
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 space-y-2 text-xs">
+        <h2 class="font-bold text-sm">Payment Receipt</h2>
+        <div id="paymentCard" class="text-slate-300 space-y-1">Loading...</div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const ORDER_FLOW = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+    const orderId = decodeURIComponent(window.location.pathname.split("/").pop() || "");
+    document.getElementById("orderHeaderSub").textContent = `Order ID: ${orderId}`;
+
+    let map = null, routeLine = null, restMarker = null, userMarker = null, riderMarker = null, fitted = false;
+
+    function initMap(rest, user) {
+      if (map) return;
+      map = L.map("trackMap").setView([rest.lat, rest.lng], 13);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+        maxZoom: 19,
+      }).addTo(map);
+
+      restMarker = L.marker([rest.lat, rest.lng], {
+        icon: L.divIcon({ className: "pin-emoji", html: "🍽️", iconSize: [32, 32], iconAnchor: [16, 16] }),
+      }).addTo(map).bindPopup(`<b>${escapeHtml(rest.name)}</b><br/>Pickup Restaurant`);
+
+      userMarker = L.marker([user.lat, user.lng], {
+        icon: L.divIcon({ className: "pin-emoji", html: "📍", iconSize: [32, 32], iconAnchor: [16, 16] }),
+      }).addTo(map).bindPopup(`<b>Delivery Location</b><br/>${escapeHtml(user.address)}`);
+
+      routeLine = L.polyline([[rest.lat, rest.lng], [user.lat, user.lng]], {
+        color: "#38bdf8",
+        weight: 4,
+        dashArray: "8, 8",
+        opacity: 0.75,
+      }).addTo(map);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+
+    function renderTracking(d) {
+      if (!d || !d.ok) {
+        document.getElementById("statusBanner").textContent = d?.error || "Order not found";
+        return;
+      }
+
+      const statusText = d.status.replaceAll("_", " ");
+      document.getElementById("statusBanner").textContent =
+        d.status === "DELIVERED" ? "Delivered! Enjoy your meal 🎉" :
+        d.status === "OUT_FOR_DELIVERY" ? "Rider is on the way!" :
+        d.status === "CANCELLED" ? "Order Cancelled" :
+        `Status: ${statusText}`;
+
+      if (d.status === "DELIVERED" || d.status === "CANCELLED") {
+        document.getElementById("liveDot").className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+      }
+
+      const distText = d.rider?.distance_to_user_km != null
+        ? `${d.rider.distance_to_user_km.toFixed(2)} km away • `
+        : "";
+      document.getElementById("etaBadge").textContent =
+        d.status === "DELIVERED" ? "Arrived" : `${distText}ETA ~${d.live_eta_minutes ?? d.eta_minutes} min`;
+
+      // Status stepper
+      const idx = ORDER_FLOW.indexOf(d.status);
+      document.getElementById("statusSteps").innerHTML = ORDER_FLOW.map((s, i) => `
+        <div class="flex items-center gap-2.5 ${i <= idx ? "text-emerald-300 font-semibold" : "text-slate-500"}">
+          <span class="w-5 h-5 rounded-full flex items-center justify-center border text-[10px] ${i <= idx ? "bg-emerald-500/20 border-emerald-400" : "border-slate-700"}">${i <= idx ? "✓" : i + 1}</span>
+          <span>${s.replaceAll("_", " ")}</span>
+        </div>
+      `).join("");
+
+      // Rider card
+      if (d.rider?.name) {
+        document.getElementById("riderCard").innerHTML = `
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-base">🛵</div>
+            <div>
+              <div class="font-bold text-white">${escapeHtml(d.rider.name)}</div>
+              <div class="text-slate-400 font-mono text-[11px]">${escapeHtml(d.rider.phone)}</div>
+            </div>
+          </div>
+          <div class="pt-1 text-[11px] text-slate-400">
+            GPS: <span class="font-mono text-slate-200">${d.rider.lat?.toFixed(5)}, ${d.rider.lng?.toFixed(5)}</span>
+          </div>
+        `;
+      }
+
+      // Updated time
+      if (d.rider?.updated_at) {
+        const secs = Math.max(0, Math.round((Date.now() - new Date(d.rider.updated_at).getTime()) / 1000));
+        document.getElementById("riderUpdated").textContent = `Last GPS ping: ${secs}s ago`;
+      }
+
+      // Payment receipt
+      const p = d.payment || {};
+      const badgeCls = p.provider === "RAZORPAY"
+        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+        : "bg-amber-500/20 text-amber-200 border-amber-500/40";
+      document.getElementById("paymentCard").innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${badgeCls}">${escapeHtml(p.provider || "DEMO")} • ${escapeHtml(p.status || "PAID")}</span>
+          <span class="font-bold text-white text-sm">₹${d.total}</span>
+        </div>
+        <div class="text-slate-400">Method: <span class="text-slate-200">${escapeHtml(p.method || "UPI")}</span></div>
+        ${p.payment_id ? `<div class="text-slate-400 break-all">Payment ID: <span class="font-mono text-cyan-300">${escapeHtml(p.payment_id)}</span></div>` : ""}
+        ${p.order_id ? `<div class="text-slate-400 break-all">Gateway Order: <span class="font-mono text-slate-300">${escapeHtml(p.order_id)}</span></div>` : ""}
+      `;
+
+      // Map update
+      initMap(d.restaurant, d.customer);
+      if (d.rider?.lat != null && d.rider?.lng != null) {
+        const pos = [d.rider.lat, d.rider.lng];
+        if (!riderMarker) {
+          riderMarker = L.marker(pos, {
+            icon: L.divIcon({ className: "pin-emoji rider-pulse", html: "🛵", iconSize: [36, 36], iconAnchor: [18, 18] }),
+            zIndexOffset: 1000,
+          }).addTo(map).bindPopup(`<b>${escapeHtml(d.rider.name || "Delivery Agent")}</b><br/>Live location`);
+        } else {
+          riderMarker.setLatLng(pos);
+        }
+        routeLine.setLatLngs([pos, [d.customer.lat, d.customer.lng]]);
+      }
+
+      if (!fitted && map) {
+        fitted = true;
+        const bounds = L.latLngBounds([[d.restaurant.lat, d.restaurant.lng], [d.customer.lat, d.customer.lng]]);
+        map.fitBounds(bounds.pad(0.28));
+      }
+    }
+
+    // Initial fetch + live SSE stream
+    fetch(`/api/orders/${encodeURIComponent(orderId)}/tracking`)
+      .then(r => r.json())
+      .then(renderTracking)
+      .catch(() => {});
+
+    const es = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/tracking/stream`);
+    es.onmessage = (ev) => {
+      try {
+        const d = JSON.parse(ev.data);
+        renderTracking(d);
+        if (d.status === "DELIVERED" || d.status === "CANCELLED") es.close();
+      } catch {}
+    };
+  </script>
+</body>
+</html>

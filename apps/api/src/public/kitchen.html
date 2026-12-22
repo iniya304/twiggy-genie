@@ -22,6 +22,7 @@
     <div class="flex items-center gap-2">
       <button id="refreshBtn" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-emerald-500/60 transition">↻ Refresh</button>
       <a href="/app" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">← Genie Chat</a>
+      <a href="/rider" class="text-xs px-3 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25 transition">🛵 Rider App</a>
       <a href="/order" class="text-xs px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 hover:border-orange-500/60 text-slate-200 transition">🛍️ Manual Order</a>
     </div>
   </header>
@@ -79,6 +80,7 @@
               <div class="text-slate-400">Deliver to: ${escapeHtml(o.address)}</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
+              <a href="/track/${encodeURIComponent(o.id)}" target="_blank" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15 transition">🗺️ Track</a>
               ${step ? `<button onclick="advanceOrder('${o.id}', '${step.next}')" class="px-4 py-2 rounded-xl text-xs font-bold text-white transition ${step.color}">${step.label}</button>` : '<span class="text-xs text-slate-500">Completed</span>'}
             </div>
           </div>

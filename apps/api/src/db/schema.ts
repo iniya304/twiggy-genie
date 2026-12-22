@@ -133,6 +133,16 @@ export const orders = pgTable("orders", {
   address: text("address").notNull(),
   etaMinutes: integer("eta_minutes").notNull(),
   cancelReason: text("cancel_reason"),
+  paymentProvider: text("payment_provider").notNull().default("DEMO"), // RAZORPAY | DEMO | COD
+  paymentStatus: text("payment_status").notNull().default("PAID"), // PENDING | PAID | FAILED
+  paymentMethod: text("payment_method").notNull().default("UPI"),
+  paymentOrderId: text("payment_order_id"),
+  paymentId: text("payment_id"),
+  riderName: text("rider_name"),
+  riderPhone: text("rider_phone"),
+  riderLat: doublePrecision("rider_lat"),
+  riderLng: doublePrecision("rider_lng"),
+  riderUpdatedAt: timestamp("rider_updated_at"),
   placedAt: timestamp("placed_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

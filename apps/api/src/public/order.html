@@ -6,6 +6,7 @@
   <title>Manual Order — Twiggy Genie</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <style>
     body { background: #0f172a; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
     .scroll-thin::-webkit-scrollbar { width: 6px; }
@@ -85,7 +86,8 @@
           </label>
 
           <div class="space-y-1.5">
-            <span class="text-slate-300 font-medium block">Payment Method (Demo)</span>
+            <span class="text-slate-300 font-medium block">Payment Method</span>
+            <div id="pgModeBadge" class="text-[10px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-400">Checking gateway...</div>
             <label class="flex items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-2 rounded-xl cursor-pointer">
               <input type="radio" name="payMethod" value="UPI" checked class="accent-orange-500" />
               <span>📱 UPI (GPay / PhonePe)</span>
@@ -369,6 +371,58 @@
       `;
     }
 
+    async function loadPaymentConfig() {
+      try {
+        const res = await fetch("/api/payments/config");
+        const cfg = await res.json();
+        const badge = document.getElementById("pgModeBadge");
+        if (!badge) return;
+        if (cfg.razorpay_enabled) {
+          badge.className = "text-[10px] px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold";
+          badge.textContent = "🔒 Razorpay Test Mode Active (Real UPI / Card Popup)";
+        } else {
+          badge.className = "text-[10px] px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200";
+          badge.textContent = "Sandbox Mode • Add Razorpay keys on Render for live popup";
+        }
+      } catch {}
+    }
+    loadPaymentConfig();
+
+    async function finalizeOrder(payload, msg, btn) {
+      const ordRes = await fetch("/api/payments/verify-and-place", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${state.token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const ord = await ordRes.json();
+      btn.disabled = false;
+
+      if (!ordRes.ok) {
+        msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300";
+        msg.textContent = ord.message || "Payment verification / order placement failed.";
+        msg.classList.remove("hidden");
+        return;
+      }
+
+      renderCart(null);
+      document.getElementById("orderConfirmCard").classList.remove("hidden");
+      document.getElementById("orderConfirmDetails").innerHTML = `
+        <div>Order ID: <b class="font-mono text-orange-300">${ord.order_id}</b></div>
+        <div>Payment: <b>${ord.payment?.provider || "DEMO"} (${ord.payment?.method || "UPI"}) • ${ord.payment?.status || "PAID"}</b></div>
+        ${ord.payment?.payment_id ? `<div class="text-[11px] text-slate-400 break-all">Ref: <span class="font-mono text-cyan-300">${ord.payment.payment_id}</span></div>` : ""}
+        <div>Total: <b>₹${ord.total}</b> • ETA: <b>~${ord.eta_minutes} min</b></div>
+        <div class="pt-2 flex flex-wrap gap-2">
+          <a href="/track/${encodeURIComponent(ord.order_id)}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] transition">
+            🛵 Track Live Delivery Agent →
+          </a>
+        </div>
+      `;
+      startTracking(ord.order_id);
+    }
+
     document.getElementById("payBtn").onclick = async () => {
       const msg = document.getElementById("payMsg");
       msg.classList.add("hidden");
@@ -379,63 +433,73 @@
       const payMethod = document.querySelector("input[name='payMethod']:checked")?.value || "UPI";
       const highValOk = document.getElementById("highValueCheck").checked;
 
-      // Step 1: Official preview_order -> cart-hash confirmation_id
-      const prevRes = await fetch("/api/orders/preview", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${state.token}`,
-        },
-        body: JSON.stringify({ address: addr }),
-      });
-      const prev = await prevRes.json();
-      if (!prevRes.ok || !prev.confirmation_id) {
-        msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300";
-        msg.textContent = prev.message || "Could not preview order.";
-        msg.classList.remove("hidden");
-        btn.disabled = false;
-        return;
-      }
-
-      if (prev.requires_high_value_confirm && !highValOk) {
-        msg.className = "rounded-xl px-3 py-2 border bg-amber-500/15 border-amber-500/40 text-amber-200";
-        msg.textContent = "Please tick the high-value confirmation box above (total > ₹2,000).";
-        msg.classList.remove("hidden");
-        btn.disabled = false;
-        return;
-      }
-
-      // Step 2: Official place_order with confirmation_id
-      const ordRes = await fetch("/api/orders", {
+      // Step 1: Create authoritative server-side payment order (never trusts client amount!)
+      const createRes = await fetch("/api/payments/create-order", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${state.token}`,
         },
         body: JSON.stringify({
-          confirmation_id: prev.confirmation_id,
+          address: addr,
+          method: payMethod,
           high_value_confirmed: highValOk,
         }),
       });
-      const ord = await ordRes.json();
-      btn.disabled = false;
-
-      if (!ordRes.ok) {
+      const created = await createRes.json();
+      if (!createRes.ok || !created.ok) {
         msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300";
-        msg.textContent = ord.message || "Order placement failed.";
+        msg.textContent = created.message || "Could not start payment.";
         msg.classList.remove("hidden");
+        btn.disabled = false;
         return;
       }
 
-      // Clear cart view & start live SSE order tracking
-      renderCart(null);
-      document.getElementById("orderConfirmCard").classList.remove("hidden");
-      document.getElementById("orderConfirmDetails").innerHTML = `
-        <div>Order ID: <b class="font-mono text-orange-300">${ord.order_id}</b></div>
-        <div>Paid via: <b>${payMethod} (Demo)</b> • Total: <b>₹${ord.total}</b></div>
-        <div>ETA: <b>~${ord.eta_minutes} min</b></div>
-      `;
-      startTracking(ord.order_id);
+      // Step 2A: Real Razorpay Checkout popup if keys are configured
+      if (created.provider === "RAZORPAY" && created.razorpay_order_id && window.Razorpay) {
+        const rzp = new window.Razorpay({
+          key: created.key_id,
+          amount: created.amount_paise,
+          currency: "INR",
+          name: "Twiggy Genie",
+          description: `Order confirmation ${created.confirmation_id}`,
+          order_id: created.razorpay_order_id,
+          prefill: {
+            name: created.user?.name || "",
+            email: created.user?.email || "",
+          },
+          theme: { color: "#f97316" },
+          handler: async function (response) {
+            await finalizeOrder({
+              confirmation_id: created.confirmation_id,
+              high_value_confirmed: highValOk,
+              method: payMethod,
+              provider: "RAZORPAY",
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            }, msg, btn);
+          },
+          modal: {
+            ondismiss: function () {
+              btn.disabled = false;
+              msg.className = "rounded-xl px-3 py-2 border bg-amber-500/15 border-amber-500/40 text-amber-200";
+              msg.textContent = "Payment popup closed. You can try again anytime.";
+              msg.classList.remove("hidden");
+            }
+          }
+        });
+        rzp.open();
+        return;
+      }
+
+      // Step 2B: COD or Sandbox fallback
+      await finalizeOrder({
+        confirmation_id: created.confirmation_id,
+        high_value_confirmed: highValOk,
+        method: payMethod,
+        provider: created.provider || "DEMO",
+      }, msg, btn);
     };
 
     function startTracking(orderId) {

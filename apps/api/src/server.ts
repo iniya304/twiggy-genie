@@ -45,6 +45,13 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "./db";
 import { handleMcpHttpRequest } from "./mcp";
 import { sendVerificationEmail } from "./services/email";
+import {
+  createRazorpayOrder,
+  getRazorpayKeyId,
+  isRazorpayConfigured,
+  pickDeliveryRider,
+  verifyRazorpaySignature,
+} from "./services/payment";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const indexHtml = fs.readFileSync(path.join(__dirname, "public/index.html"), "utf8");
@@ -54,6 +61,8 @@ const signupHtml = fs.readFileSync(path.join(__dirname, "public/signup.html"), "
 const groupHtml = fs.readFileSync(path.join(__dirname, "public/group.html"), "utf8");
 const orderHtml = fs.readFileSync(path.join(__dirname, "public/order.html"), "utf8");
 const kitchenHtml = fs.readFileSync(path.join(__dirname, "public/kitchen.html"), "utf8");
+const trackHtml = fs.readFileSync(path.join(__dirname, "public/track.html"), "utf8");
+const riderHtml = fs.readFileSync(path.join(__dirname, "public/rider.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
@@ -67,6 +76,8 @@ app.get("/app", (c) => c.html(indexHtml));
 app.get("/group/:code", (c) => c.html(groupHtml));
 app.get("/order", (c) => c.html(orderHtml));
 app.get("/admin", (c) => c.html(kitchenHtml));
+app.get("/track/:id", (c) => c.html(trackHtml));
+app.get("/rider", (c) => c.html(riderHtml));
 
 app.get("/health", (c) =>
   c.json({
@@ -721,9 +732,24 @@ app.post("/api/admin/orders/:id/status", async (c) => {
       ? new Date(Math.min(order.placedAt.getTime(), Date.now() - minElapsedSec[nextStatus] * 1000))
       : order.placedAt;
 
+  const assignedRider = pickDeliveryRider(orderId);
+  const [restRowForAdmin] =
+    order.riderLat == null
+      ? await db.select().from(schema.restaurants).where(eq(schema.restaurants.id, order.restaurantId)).limit(1)
+      : [];
+
   await db
     .update(schema.orders)
-    .set({ status: nextStatus, placedAt: nextPlacedAt, updatedAt: new Date() })
+    .set({
+      status: nextStatus,
+      placedAt: nextPlacedAt,
+      updatedAt: new Date(),
+      riderName: order.riderName ?? assignedRider.name,
+      riderPhone: order.riderPhone ?? assignedRider.phone,
+      riderLat: order.riderLat ?? restRowForAdmin?.lat ?? null,
+      riderLng: order.riderLng ?? restRowForAdmin?.lng ?? null,
+      riderUpdatedAt: new Date(),
+    })
     .where(eq(schema.orders.id, orderId));
 
   await db.insert(schema.orderEvents).values({
@@ -734,6 +760,307 @@ app.post("/api/admin/orders/:id/status", async (c) => {
   });
 
   return c.json({ ok: true, order_id: orderId, status: nextStatus });
+});
+
+// Payments (Razorpay Test Mode with HMAC-SHA256 verification + Sandbox fallback)
+app.get("/api/payments/config", (c) =>
+  c.json({
+    razorpay_enabled: isRazorpayConfigured(),
+    key_id: getRazorpayKeyId(),
+  })
+);
+
+app.post("/api/payments/create-order", requireAuth, async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json().catch(() => ({}));
+  const address = typeof body?.address === "string" && body.address.trim() ? body.address.trim() : user.address;
+  const highValueConfirmed = Boolean(body?.high_value_confirmed);
+
+  const preview = await previewOrder(user, address);
+  if (!preview.ok || !preview.confirmation_id) {
+    return c.json(preview, 400);
+  }
+  if (preview.requires_high_value_confirm && !highValueConfirmed) {
+    return c.json(
+      {
+        ok: false,
+        requires_high_value_confirm: true,
+        message: "Order total exceeds ₹2,000. Please confirm high-value checkout first.",
+      },
+      400
+    );
+  }
+
+  const method = String(body?.method ?? "UPI").toUpperCase();
+  if (method === "COD") {
+    return c.json({
+      ok: true,
+      provider: "COD",
+      confirmation_id: preview.confirmation_id,
+      amount_rupees: preview.total,
+      amount_paise: Math.round(preview.total * 100),
+      currency: "INR",
+      key_id: null,
+      razorpay_order_id: null,
+    });
+  }
+
+  const pgOrder = await createRazorpayOrder(preview.total, preview.confirmation_id);
+  if (pgOrder.error) {
+    return c.json({ ok: false, message: pgOrder.error }, 502);
+  }
+
+  return c.json({
+    ok: true,
+    ...pgOrder,
+    confirmation_id: preview.confirmation_id,
+    user: { name: user.name, email: user.email },
+  });
+});
+
+app.post("/api/payments/verify-and-place", requireAuth, async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json().catch(() => ({}));
+  const confirmationId = String(body?.confirmation_id ?? "");
+  const method = String(body?.method ?? "UPI").toUpperCase();
+  const provider = String(body?.provider ?? "DEMO").toUpperCase();
+  const highValueConfirmed = Boolean(body?.high_value_confirmed);
+  const razorpayOrderId = body?.razorpay_order_id ? String(body.razorpay_order_id) : null;
+  const razorpayPaymentId = body?.razorpay_payment_id ? String(body.razorpay_payment_id) : null;
+  const razorpaySignature = body?.razorpay_signature ? String(body.razorpay_signature) : null;
+
+  if (!confirmationId) {
+    return c.json({ ok: false, message: "Missing confirmation_id." }, 400);
+  }
+
+  let finalProvider = "DEMO";
+  let finalStatus = "PAID";
+  if (method === "COD" || provider === "COD") {
+    finalProvider = "COD";
+    finalStatus = "PENDING";
+  } else if (provider === "RAZORPAY" && isRazorpayConfigured()) {
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      return c.json({ ok: false, message: "Missing Razorpay payment proof." }, 400);
+    }
+    const valid = verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, razorpaySignature);
+    if (!valid) {
+      return c.json({ ok: false, message: "Payment signature verification failed." }, 400);
+    }
+    finalProvider = "RAZORPAY";
+    finalStatus = "PAID";
+  }
+
+  const placed = await placeOrder(user, {
+    confirmation_id: confirmationId,
+    high_value_confirmed: highValueConfirmed,
+  });
+  if (!placed.ok || !placed.order_id) {
+    return c.json(placed, 400);
+  }
+
+  const [orderRow] = await db
+    .select()
+    .from(schema.orders)
+    .where(eq(schema.orders.id, placed.order_id))
+    .limit(1);
+  const [restRow] = orderRow
+    ? await db
+        .select()
+        .from(schema.restaurants)
+        .where(eq(schema.restaurants.id, orderRow.restaurantId))
+        .limit(1)
+    : [];
+
+  const rider = pickDeliveryRider(placed.order_id);
+  const paymentIdToSave =
+    razorpayPaymentId || (finalProvider === "COD" ? null : `demo_${crypto.randomUUID().slice(0, 10)}`);
+
+  await db
+    .update(schema.orders)
+    .set({
+      paymentProvider: finalProvider,
+      paymentStatus: finalStatus,
+      paymentMethod: method,
+      paymentOrderId: razorpayOrderId,
+      paymentId: paymentIdToSave,
+      riderName: rider.name,
+      riderPhone: rider.phone,
+      riderLat: restRow?.lat ?? user.lat,
+      riderLng: restRow?.lng ?? user.lng,
+      riderUpdatedAt: new Date(),
+    })
+    .where(eq(schema.orders.id, placed.order_id));
+
+  return c.json(
+    {
+      ...placed,
+      payment: {
+        provider: finalProvider,
+        status: finalStatus,
+        method,
+        order_id: razorpayOrderId,
+        payment_id: paymentIdToSave,
+      },
+      rider,
+    },
+    201
+  );
+});
+
+// Live Delivery Agent Tracking JSON builder
+async function buildTrackingPayload(orderId: string) {
+  const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
+  if (!order) return { ok: false, error: "Order not found." };
+
+  const [rest] = await db
+    .select()
+    .from(schema.restaurants)
+    .where(eq(schema.restaurants.id, order.restaurantId))
+    .limit(1);
+  const [customer] = await db.select().from(schema.users).where(eq(schema.users.id, order.userId)).limit(1);
+
+  const rLat = rest?.lat ?? 12.9716;
+  const rLng = rest?.lng ?? 77.5946;
+  const uLat = customer?.lat ?? rLat;
+  const uLng = customer?.lng ?? rLng;
+
+  const fallbackRider = pickDeliveryRider(order.id);
+  const riderLat = order.riderLat ?? rLat;
+  const riderLng = order.riderLng ?? rLng;
+  const distToUser = haversineDistanceKm(riderLat, riderLng, uLat, uLng);
+  const liveEtaMin = order.status === "DELIVERED" ? 0 : Math.max(1, Math.round((distToUser / 22) * 60 + 2));
+
+  return {
+    ok: true,
+    order_id: order.id,
+    status: order.status,
+    total: order.total,
+    eta_minutes: order.etaMinutes,
+    live_eta_minutes: liveEtaMin,
+    placed_at: order.placedAt.toISOString(),
+    restaurant: {
+      id: order.restaurantId,
+      name: rest?.name ?? order.restaurantId,
+      lat: rLat,
+      lng: rLng,
+    },
+    customer: {
+      address: order.address,
+      lat: uLat,
+      lng: uLng,
+    },
+    rider: {
+      name: order.riderName ?? fallbackRider.name,
+      phone: order.riderPhone ?? fallbackRider.phone,
+      lat: riderLat,
+      lng: riderLng,
+      distance_to_user_km: Number(distToUser.toFixed(2)),
+      updated_at: order.riderUpdatedAt ? order.riderUpdatedAt.toISOString() : order.updatedAt.toISOString(),
+    },
+    payment: {
+      provider: order.paymentProvider,
+      status: order.paymentStatus,
+      method: order.paymentMethod,
+      order_id: order.paymentOrderId,
+      payment_id: order.paymentId,
+    },
+  };
+}
+
+app.get("/api/orders/:id/tracking", async (c) => {
+  const payload = await buildTrackingPayload(c.req.param("id"));
+  return c.json(payload, payload.ok ? 200 : 404);
+});
+
+app.get("/api/orders/:id/tracking/stream", async (c) => {
+  const orderId = c.req.param("id");
+  return streamSSE(c, async (stream) => {
+    for (let i = 0; i < 180; i++) {
+      const payload = await buildTrackingPayload(orderId);
+      await stream.writeSSE({ data: JSON.stringify(payload) });
+      if (!payload.ok || payload.status === "DELIVERED" || payload.status === "CANCELLED") break;
+      await stream.sleep(2000);
+    }
+  });
+});
+
+// Rider Companion App APIs
+app.get("/api/rider/orders", async (c) => {
+  const allOrders = await db.select().from(schema.orders);
+  const allRests = await db.select().from(schema.restaurants);
+  const allUsers = await db.select().from(schema.users);
+  const restMap = new Map(allRests.map((r) => [r.id, r]));
+  const userMap = new Map(allUsers.map((u) => [u.id, u]));
+
+  const list = allOrders
+    .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime())
+    .slice(0, 25)
+    .map((o) => {
+      const rest = restMap.get(o.restaurantId);
+      const customer = userMap.get(o.userId);
+      const fallback = pickDeliveryRider(o.id);
+      return {
+        id: o.id,
+        status: o.status,
+        total: o.total,
+        rider_name: o.riderName ?? fallback.name,
+        rider_phone: o.riderPhone ?? fallback.phone,
+        restaurant: {
+          name: rest?.name ?? o.restaurantId,
+          lat: rest?.lat ?? 12.9716,
+          lng: rest?.lng ?? 77.5946,
+        },
+        customer: {
+          address: o.address,
+          lat: customer?.lat ?? rest?.lat ?? 12.9716,
+          lng: customer?.lng ?? rest?.lng ?? 77.5946,
+        },
+      };
+    });
+
+  return c.json({ orders: list });
+});
+
+app.post("/api/rider/orders/:id/location", async (c) => {
+  const orderId = c.req.param("id");
+  const body = await c.req.json().catch(() => ({}));
+  const lat = Number(body?.lat);
+  const lng = Number(body?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return c.json({ error: "Valid lat and lng are required." }, 400);
+  }
+
+  const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
+  if (!order) return c.json({ error: "Order not found." }, 404);
+
+  const fallback = pickDeliveryRider(orderId);
+  const nextStatusRaw = body?.status ? String(body.status).toUpperCase() : null;
+  const validStatuses = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+  const nextStatus = nextStatusRaw && validStatuses.includes(nextStatusRaw) ? nextStatusRaw : order.status;
+
+  await db
+    .update(schema.orders)
+    .set({
+      riderName: order.riderName ?? fallback.name,
+      riderPhone: order.riderPhone ?? fallback.phone,
+      riderLat: lat,
+      riderLng: lng,
+      riderUpdatedAt: new Date(),
+      status: nextStatus,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.orders.id, orderId));
+
+  if (nextStatus !== order.status) {
+    await db.insert(schema.orderEvents).values({
+      id: `oe_${crypto.randomUUID().slice(0, 12)}`,
+      orderId,
+      status: nextStatus,
+      message: `Rider updated order to ${nextStatus}.`,
+    });
+  }
+
+  return c.json({ ok: true, order_id: orderId, status: nextStatus, lat, lng });
 });
 
 app.get("/api/orders/:id", requireAuth, async (c) => {
