@@ -100,9 +100,13 @@
         </div>
         <div id="miniMap" class="h-48 w-full rounded-xl overflow-hidden border border-slate-700"></div>
         <div id="mapCaption" class="text-[10px] text-slate-400 mt-1.5 flex items-center justify-between">
-          <span><span class="text-blue-400">●</span> You &nbsp;<span class="text-orange-400">●</span> Open &nbsp;<span class="text-slate-500">●</span> Closed</span>
+          <span><span class="text-blue-400">●</span> You &nbsp;<span class="text-orange-400">●</span> ≤20km &nbsp;<span class="text-rose-400">●</span> &gt;20km &nbsp;<span class="text-slate-500">●</span> Closed</span>
           <span id="mapDistanceText"></span>
         </div>
+        <details id="outOfRangeBox" class="hidden mt-2 rounded-xl bg-rose-500/10 border border-rose-500/30 px-2.5 py-1.5 text-[10px]">
+          <summary id="outOfRangeSummary" class="cursor-pointer font-semibold text-rose-300"></summary>
+          <div id="outOfRangeList" class="mt-1.5 max-h-32 overflow-y-auto scroll-thin space-y-1 text-slate-300"></div>
+        </details>
       </div>
 
       <div id="orderPanel" class="hidden bg-slate-800/70 border border-emerald-500/30 rounded-2xl p-4">
@@ -440,14 +444,22 @@
     }
 
     function popupHtml(r) {
-      const status = r.is_open
-        ? '<span style="color:#34d399;font-weight:600">Open</span>'
-        : '<span style="color:#94a3b8">Closed</span>';
-      return `<div style="font-size:12px;min-width:170px;line-height:1.4">
+      const outOfRange = r.within_radius === false;
+      const status = outOfRange
+        ? '<span style="color:#fb7185;font-weight:600">Too far (&gt;20 km)</span>'
+        : r.is_open
+          ? '<span style="color:#34d399;font-weight:600">Open</span>'
+          : '<span style="color:#94a3b8">Closed</span>';
+      const action = outOfRange
+        ? '<div style="font-size:11px;color:#fda4af;background:rgba(244,63,94,0.15);border:1px solid rgba(244,63,94,0.35);padding:5px 7px;border-radius:8px;text-align:center">delivery not possible -- more distance</div>'
+        : r.is_open
+          ? `<button onclick="window.askGenieForRestaurant('${r.id}','${escapeHtml(r.name).replace(/'/g, "\'")}')" style="width:100%;padding:5px 8px;border-radius:8px;background:#f97316;color:white;font-weight:600;border:none;cursor:pointer">Ask Genie for menu →</button>`
+          : '<div style="font-size:11px;color:#94a3b8">Currently closed</div>';
+      return `<div style="font-size:12px;min-width:190px;line-height:1.4">
         <div style="font-weight:700;font-size:13px">${escapeHtml(r.name)} <span style="color:#94a3b8;font-weight:400">(${r.id})</span></div>
         <div style="color:#cbd5e1;margin:2px 0">${escapeHtml(r.cuisine)} • ★ ${r.rating} • ${status}</div>
-        <div style="color:#fb923c;margin-bottom:6px">${r.distance_km} km • ~${r.est_eta_minutes} min ETA</div>
-        ${r.is_open ? `<button onclick="window.askGenieForRestaurant('${r.id}','${escapeHtml(r.name).replace(/'/g, "\'")}')" style="width:100%;padding:5px 8px;border-radius:8px;background:#f97316;color:white;font-weight:600;border:none;cursor:pointer">Ask Genie for menu →</button>` : '<div style="font-size:11px;color:#94a3b8">Currently closed</div>'}
+        <div style="color:${outOfRange ? '#fda4af' : '#fb923c'};margin-bottom:6px">${r.distance_km} km${outOfRange ? '' : ` • ~${r.est_eta_minutes} min ETA`}</div>
+        ${action}
       </div>`;
     }
 
@@ -468,18 +480,52 @@
       const bounds = [[u.lat, u.lng]];
       let activeRest = null;
 
+      // Draw 20 km delivery radius circle
+      const radiusKm = data.radius_km || 20;
+      L.circle([u.lat, u.lng], {
+        radius: radiusKm * 1000,
+        color: "#3b82f6",
+        weight: 1.5,
+        dashArray: "5 5",
+        fillColor: "#3b82f6",
+        fillOpacity: 0.06,
+      }).addTo(layerGroup);
+
       for (const r of data.restaurants) {
         const isActive = highlightId && r.id === highlightId;
+        const outOfRange = r.within_radius === false;
         if (isActive) activeRest = r;
+        const pinColor = isActive
+          ? "#10b981"
+          : outOfRange
+            ? "#f43f5e"
+            : (r.is_open ? "#f97316" : "#64748b");
         const marker = L.circleMarker([r.lat, r.lng], {
           radius: isActive ? 9 : 6,
-          fillColor: isActive ? "#10b981" : (r.is_open ? "#f97316" : "#64748b"),
+          fillColor: pinColor,
           color: isActive ? "#ffffff" : "#0f172a",
           weight: isActive ? 2.5 : 1.5,
-          fillOpacity: r.is_open ? 0.95 : 0.6,
+          fillOpacity: outOfRange ? 0.55 : (r.is_open ? 0.95 : 0.6),
         }).bindPopup(popupHtml(r));
         marker.addTo(layerGroup);
-        bounds.push([r.lat, r.lng]);
+        if (!outOfRange) bounds.push([r.lat, r.lng]);
+      }
+
+      // Render dedicated "Above 20 km" list with exact note
+      const oorBox = document.getElementById("outOfRangeBox");
+      const oorList = data.out_of_range_restaurants || [];
+      if (oorBox && oorList.length > 0) {
+        oorBox.classList.remove("hidden");
+        document.getElementById("outOfRangeSummary").textContent =
+          `🚫 ${oorList.length} restaurant${oorList.length === 1 ? "" : "s"} beyond 20 km`;
+        document.getElementById("outOfRangeList").innerHTML = oorList.map(r => `
+          <div class="flex justify-between gap-2 border-b border-rose-500/15 pb-1">
+            <span><b>${escapeHtml(r.name)}</b> (${r.distance_km} km)</span>
+            <span class="text-rose-300 shrink-0">delivery not possible -- more distance</span>
+          </div>
+        `).join("");
+      } else if (oorBox) {
+        oorBox.classList.add("hidden");
       }
 
       if (activeRest) {
@@ -490,7 +536,7 @@
         document.getElementById("mapDistanceText").textContent = `${activeRest.distance_km} km away`;
       } else if (bounds.length > 1) {
         map.fitBounds(bounds, { padding: [22, 22], maxZoom: 13 });
-        document.getElementById("mapDistanceText").textContent = `${data.count} spots`;
+        document.getElementById("mapDistanceText").textContent = `${data.within_radius_count ?? data.count} within 20 km`;
       }
     }
 

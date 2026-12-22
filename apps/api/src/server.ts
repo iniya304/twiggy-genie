@@ -13,6 +13,7 @@ import {
   calculateEta,
   CITY_DEFAULT_COORDS,
   haversineDistanceKm,
+  MAX_DELIVERY_RADIUS_KM,
   sanitizeUntrustedText,
   CancelOrderInputSchema,
   EvalTokenRequestSchema,
@@ -387,6 +388,13 @@ app.get("/api/map/restaurants", requireAuth, async (c) => {
       userLng: user.lng,
     });
     const { sanitized } = sanitizeUntrustedText(r.description);
+    const withinRadius = eta.distance_km <= MAX_DELIVERY_RADIUS_KM;
+    const deliveryStatus = !withinRadius
+      ? "out_of_range"
+      : r.isOpen
+        ? "available"
+        : "closed";
+
     return {
       id: r.id,
       name: r.name,
@@ -402,13 +410,26 @@ app.get("/api/map/restaurants", requireAuth, async (c) => {
       distance_km: eta.distance_km,
       travel_minutes: eta.travel_minutes,
       est_eta_minutes: eta.total_eta_minutes,
+      within_radius: withinRadius,
+      deliverable: r.isOpen && withinRadius,
+      delivery_status: deliveryStatus,
+      delivery_note: withinRadius ? null : "delivery not possible -- more distance",
     };
   });
 
+  restaurants.sort((a, b) => a.distance_km - b.distance_km);
+  const withinRadiusList = restaurants.filter((r) => r.within_radius);
+  const outOfRangeList = restaurants.filter((r) => !r.within_radius);
+
   return c.json({
     user: { lat: user.lat, lng: user.lng, city: user.city, address: user.address },
+    radius_km: MAX_DELIVERY_RADIUS_KM,
     count: restaurants.length,
+    within_radius_count: withinRadiusList.length,
+    out_of_range_count: outOfRangeList.length,
     restaurants,
+    within_radius_restaurants: withinRadiusList,
+    out_of_range_restaurants: outOfRangeList,
   });
 });
 

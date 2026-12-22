@@ -7,6 +7,7 @@ import {
   CITY_DEFAULT_COORDS,
   findMatchingAllergens,
   HIGH_VALUE_THRESHOLD_INR,
+  MAX_DELIVERY_RADIUS_KM,
   isDietAllowed,
   sanitizeUntrustedText,
   type City,
@@ -353,6 +354,28 @@ export async function addToCart(
     },
     restaurantIsOpen: restaurant?.isOpen ?? false,
   });
+
+  if (restaurant) {
+    const distEta = calculateEta({
+      prepMinutes: dish.prepMinutes,
+      restaurantLat: restaurant.lat,
+      restaurantLng: restaurant.lng,
+      userLat: user.lat,
+      userLng: user.lng,
+    });
+    if (distEta.distance_km > MAX_DELIVERY_RADIUS_KM) {
+      return {
+        ok: false,
+        code: "OUT_OF_DELIVERY_RADIUS",
+        message: `delivery not possible -- more distance (${distEta.distance_km} km exceeds our ${MAX_DELIVERY_RADIUS_KM} km delivery radius).`,
+        details: {
+          distance_km: distEta.distance_km,
+          max_radius_km: MAX_DELIVERY_RADIUS_KM,
+        },
+        safe_alternatives: [],
+      };
+    }
+  }
 
   if (violation) {
     // Provide up to 3 safe alternatives from the same restaurant

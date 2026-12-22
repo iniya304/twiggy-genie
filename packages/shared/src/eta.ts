@@ -1,3 +1,5 @@
+export const MAX_DELIVERY_RADIUS_KM = 20;
+
 import type { City } from "./schemas";
 
 export const CITY_DEFAULT_COORDS: Record<City, { lat: number; lng: number }> = {
