@@ -263,7 +263,45 @@ STRICT RULES:
 3. Never call place_order unless you FIRST called preview_order AND the user explicitly replied "yes" / "confirm" / "haan" / "place it".
 4. If preview_order shows total > ₹2,000, explicitly warn the user it exceeds ₹2,000 and ask them to confirm AGAIN before passing high_value_confirmed=true.
 5. If a guardrail blocks a dish (diet, allergen, or closed restaurant), clearly explain why and offer the safe_alternatives returned by the tool.
-6. Support multi-turn edits ("make it two", "swap that for something less spicy"). Keep replies crisp, warm, and scannable with ₹ prices and ETA minutes.`;
+6. Support multi-turn edits ("make it two", "swap that for something less spicy"). Keep replies crisp, warm, and scannable with ₹ prices and ETA minutes.
+7. CONFLICT RESOLUTION: When search_restaurants or get_menu returns 0 matches (or includes conflict_resolution), never just say nothing was found. Name which single constraint to relax (budget, ETA, or spice) and offer the nearest safe options with exact prices/ETAs.
+8. HEALTHY MODE: When nutrition_estimate is present on dishes or cart, mention approximate kcal and protein clearly labeled as an estimate (~Est.).
+9. CHECKOUT & PAYMENT HANDOFF: After previewing a cart in web chat, clearly invite the user to click "Proceed to Payment" (at /cart) to pay securely via Razorpay (UPI / Card) or COD — never claim payment has already been collected. Only call place_order directly when the user explicitly confirms "yes" / "haan" / "confirm".
+10. PREFERENCE MEMORY: If the user asks for "my usual", "repeat last order", or opens with a general greeting and past orders exist below, proactively offer their favorite past restaurant/dishes by exact name and ID.`;
+}
+
+
+async function getUserPreferenceMemory(userId: string): Promise<string> {
+  try {
+    const pastOrders = await db
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.userId, userId));
+    if (pastOrders.length === 0) return "No past orders yet.";
+
+    const recent = pastOrders
+      .filter((o) => o.status !== "CANCELLED")
+      .sort((a, b) => b.placedAt.getTime() - a.placedAt.getTime())
+      .slice(0, 5);
+    if (recent.length === 0) return "No completed past orders yet.";
+
+    const allRests = await db.select().from(schema.restaurants);
+    const restMap = new Map(allRests.map((r) => [r.id, r.name]));
+
+    const lines: string[] = [];
+    for (const ord of recent.slice(0, 3)) {
+      const items = await db
+        .select()
+        .from(schema.orderItems)
+        .where(eq(schema.orderItems.orderId, ord.id));
+      const rName = restMap.get(ord.restaurantId) ?? ord.restaurantId;
+      const itemSummary = items.map((i) => `${i.quantity}x ${i.dishName} (${i.dishId})`).join(", ");
+      lines.push(`- ${rName} (${ord.restaurantId}): ${itemSummary || "order"} • ₹${ord.total}`);
+    }
+    return lines.join("\n");
+  } catch {
+    return "No past orders yet.";
+  }
 }
 
 async function callGeminiWithRetry(url: string, body: unknown): Promise<Response> {
@@ -312,13 +350,14 @@ export async function runGenieAgent(
     apiKey
   )}`;
 
+  const prefMemory = await getUserPreferenceMemory(user.id);
   let toolCallsCount = 0;
   let finalReply = "";
 
   try {
     for (let step = 0; step < 8; step++) {
       const res = await callGeminiWithRetry(url, {
-        system_instruction: { parts: [{ text: buildSystemPrompt(user) }] },
+        system_instruction: { parts: [{ text: buildSystemPrompt(user) + "\n\nPAST ORDER MEMORY (G2):\n" + prefMemory }] },
         contents,
         tools: [{ function_declarations: TOOL_DECLARATIONS }],
         generationConfig: { temperature: 0.3 },
