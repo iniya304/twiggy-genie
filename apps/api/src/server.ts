@@ -70,6 +70,7 @@ const profileHtml = fs.readFileSync(path.join(__dirname, "public/profile.html"),
 const groupHubHtml = fs.readFileSync(path.join(__dirname, "public/group-hub.html"), "utf8");
 const mapHtml = fs.readFileSync(path.join(__dirname, "public/map.html"), "utf8");
 const evalsHtml = fs.readFileSync(path.join(__dirname, "public/evals.html"), "utf8");
+const notFoundHtml = fs.readFileSync(path.join(__dirname, "public/404.html"), "utf8");
 
 const app = new Hono<{ Variables: { user: AuthUser } }>();
 app.use("*", cors());
@@ -92,6 +93,7 @@ app.get("/profile", (c) => c.html(profileHtml));
 app.get("/group", (c) => c.html(groupHubHtml));
 app.get("/map", (c) => c.html(mapHtml));
 app.get("/evals", (c) => c.html(evalsHtml));
+app.notFound((c) => c.html(notFoundHtml, 404));
 
 app.get("/health", (c) =>
   c.json({

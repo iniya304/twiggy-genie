@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Group Order — Twiggy Genie</title>
+  <meta name="description" content="Shared Twiggy Genie group order cart with per-friend allergen checks, split totals, and host checkout." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -72,6 +73,8 @@
     .leaflet-container { background: #0f0f0f !important; }
     .leaflet-popup-content-wrapper { background: #1a1a1a !important; color: #f0ece4 !important; border-color: #2e2e2e !important; }
     .leaflet-popup-tip { background: #1a1a1a !important; }
+      html, body { overflow-x: hidden !important; max-width: 100vw; }
+    img { max-width: 100%; height: auto; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -306,5 +309,15 @@
     // Auto-refresh every 5 seconds so friends see live additions
     setInterval(loadGroup, 5000);
   </script>
+  <footer class="border-t border-[#242424] bg-[#0f0f0f] px-4 py-4 text-center text-[11px] text-[#8e8b84]">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+      <span>© 2026 Twiggy Genie</span>
+      <a href="/home" class="hover:text-[#ff5b37] transition">Home</a>
+      <a href="/app" class="hover:text-[#ff5b37] transition">Genie</a>
+      <a href="/order" class="hover:text-[#ff5b37] transition">Order</a>
+      <a href="/map" class="hover:text-[#ff5b37] transition">Map</a>
+      <a href="/evals" class="hover:text-[#ff5b37] transition">Evals</a>
+    </div>
+  </footer>
 </body>
 </html>
