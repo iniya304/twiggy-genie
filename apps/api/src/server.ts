@@ -42,7 +42,7 @@ import {
 import { getContextualSuggestions } from "./services/weather";
 import { runGenieAgent, type ChatMessage } from "./services/agent";
 import { eq } from "drizzle-orm";
-import { db, schema } from "./db";
+import { db, schema, sql } from "./db";
 import { handleMcpHttpRequest } from "./mcp";
 import { sendVerificationEmail } from "./services/email";
 import {
@@ -1137,7 +1137,31 @@ const httpServer = http.createServer((req, res) => {
   honoListener(req, res);
 });
 
-httpServer.listen(port, () => {
+
+async function ensureOrdersColumns() {
+  const stmts = [
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_provider text NOT NULL DEFAULT 'DEMO'`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_status text NOT NULL DEFAULT 'PAID'`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method text NOT NULL DEFAULT 'UPI'`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_order_id text`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_id text`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_name text`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_phone text`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_lat double precision`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_lng double precision`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_updated_at timestamp`,
+  ];
+  for (const q of stmts) {
+    try {
+      await sql(q);
+    } catch (err) {
+      console.error("Schema migration check failed:", q, err);
+    }
+  }
+}
+
+httpServer.listen(port, async () => {
+  await ensureOrdersColumns();
   console.log(`Twiggy Genie Web  : http://localhost:${port}`);
   console.log(`Twiggy MCP Server : http://localhost:${port}/mcp`);
 });
