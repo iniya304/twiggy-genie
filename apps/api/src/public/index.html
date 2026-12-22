@@ -763,22 +763,79 @@
       document.getElementById("ttsToggle").textContent = state.ttsEnabled ? "🔊 Voice On" : "🔇 Voice Off";
     };
 
-    // Voice Input (STT via Web Speech API)
+    // Voice Input (Continuous Toggle STT via Web Speech API)
     const micBtn = document.getElementById("micBtn");
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
       const rec = new SpeechRec();
       rec.lang = "en-IN";
-      rec.interimResults = false;
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      let isRecording = false;
+      let finalTranscript = "";
+      let interimTranscript = "";
+      const defaultMicTitle = micBtn.title || "Voice Ordering (Speak)";
+
+      const setMicUi = (active) => {
+        micBtn.classList.toggle("border-rose-500", active);
+        micBtn.classList.toggle("bg-rose-500/25", active);
+        micBtn.classList.toggle("animate-pulse", active);
+        micBtn.textContent = active ? "⏹" : "🎤";
+        micBtn.title = active ? "Listening... Click again to stop & send" : defaultMicTitle;
+      };
+
       micBtn.onclick = () => {
-        micBtn.classList.add("border-rose-500", "bg-rose-500/20");
-        rec.start();
+        if (isRecording) {
+          // User pressed mic again -> stop and send full sentence
+          isRecording = false;
+          try { rec.stop(); } catch {}
+          setMicUi(false);
+          const fullText = (finalTranscript + " " + interimTranscript).trim() || chatInput.value.trim();
+          finalTranscript = "";
+          interimTranscript = "";
+          if (fullText) sendMessage(fullText);
+        } else {
+          // Start continuous listening
+          finalTranscript = chatInput.value.trim();
+          interimTranscript = "";
+          isRecording = true;
+          setMicUi(true);
+          try { rec.start(); } catch {}
+        }
       };
+
       rec.onresult = (e) => {
-        const transcript = e.results[0][0].transcript;
-        sendMessage(transcript);
+        let interim = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const piece = e.results[i][0].transcript;
+          if (e.results[i].isFinal) {
+            finalTranscript = (finalTranscript + " " + piece).trim();
+          } else {
+            interim += piece;
+          }
+        }
+        interimTranscript = interim.trim();
+        chatInput.value = (finalTranscript + " " + interimTranscript).trim();
       };
-      rec.onend = () => micBtn.classList.remove("border-rose-500", "bg-rose-500/20");
+
+      rec.onerror = (e) => {
+        // Ignore harmless no-speech pauses while user is thinking
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          isRecording = false;
+          setMicUi(false);
+          alert("Microphone permission denied. Please allow mic access in your browser.");
+        }
+      };
+
+      rec.onend = () => {
+        // Chrome sometimes auto-ends after silence; keep listening until user clicks Stop
+        if (isRecording) {
+          try { rec.start(); } catch {}
+        } else {
+          setMicUi(false);
+        }
+      };
     } else {
       micBtn.title = "Voice input works in Chrome / Edge";
       micBtn.onclick = () => alert("Voice input works best in Chrome or Edge!");
