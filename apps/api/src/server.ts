@@ -526,6 +526,7 @@ app.post("/api/group/:code/items", async (c) => {
     .where(eq(schema.groupOrders.code, code))
     .limit(1);
   if (!group) return c.json({ error: "Group order not found." }, 404);
+  if (group.status === "LOCKED") return c.json({ error: "This group order is locked for checkout." }, 409);
 
   const body = await c.req.json();
   const memberName = String(body?.member_name ?? "").trim();
@@ -575,6 +576,66 @@ app.post("/api/group/:code/items", async (c) => {
   });
 
   return c.json({ ok: true, group: await buildGroupPayload(code) }, 201);
+});
+
+
+app.post("/api/group/:code/checkout", requireAuth, async (c) => {
+  const user = c.get("user");
+  const code = c.req.param("code").toUpperCase();
+  const [group] = await db
+    .select()
+    .from(schema.groupOrders)
+    .where(eq(schema.groupOrders.code, code))
+    .limit(1);
+  if (!group) return c.json({ ok: false, error: "Group order not found." }, 404);
+  if (group.hostUserId !== user.id) {
+    return c.json({ ok: false, error: "Only the group host can proceed to payment." }, 403);
+  }
+
+  const items = await db
+    .select()
+    .from(schema.groupOrderItems)
+    .where(eq(schema.groupOrderItems.groupCode, code));
+  if (items.length === 0) {
+    return c.json({ ok: false, error: "No items in this group order yet." }, 400);
+  }
+
+  // Merge duplicate dishIds across friends
+  const merged = new Map<string, number>();
+  for (const item of items) {
+    merged.set(item.dishId, (merged.get(item.dishId) ?? 0) + item.quantity);
+  }
+
+  // Replace host's cart with the combined group items
+  let [cart] = await db.select().from(schema.carts).where(eq(schema.carts.userId, user.id)).limit(1);
+  if (!cart) {
+    const newCartId = `crt_${crypto.randomUUID().slice(0, 12)}`;
+    await db.insert(schema.carts).values({ id: newCartId, userId: user.id, restaurantId: group.restaurantId });
+    cart = { id: newCartId, userId: user.id, restaurantId: group.restaurantId, updatedAt: new Date() };
+  } else {
+    await db.delete(schema.cartItems).where(eq(schema.cartItems.cartId, cart.id));
+    await db
+      .update(schema.carts)
+      .set({ restaurantId: group.restaurantId, updatedAt: new Date() })
+      .where(eq(schema.carts.id, cart.id));
+  }
+
+  for (const [dishId, quantity] of merged.entries()) {
+    await db.insert(schema.cartItems).values({
+      id: `ci_${crypto.randomUUID().slice(0, 12)}`,
+      cartId: cart.id,
+      dishId,
+      quantity,
+      notes: `Group order ${code}`,
+    });
+  }
+
+  await db
+    .update(schema.groupOrders)
+    .set({ status: "LOCKED" })
+    .where(eq(schema.groupOrders.code, code));
+
+  return c.json({ ok: true, code, status: "LOCKED", redirect: "/cart", item_count: items.length });
 });
 
 app.get("/api/map/restaurants", requireAuth, async (c) => {

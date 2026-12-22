@@ -35,6 +35,33 @@
         }
       }
     };
+
+    document.getElementById("groupCheckoutBtn").onclick = async () => {
+      const msg = document.getElementById("checkoutMsg");
+      msg.classList.add("hidden");
+      const token = localStorage.getItem("twiggy_token");
+      if (!token) {
+        msg.className = "rounded-xl px-3 py-2 border bg-amber-500/15 border-amber-500/40 text-amber-200 text-[11px]";
+        msg.textContent = "Please sign in as the group host first to proceed to payment.";
+        msg.classList.remove("hidden");
+        return;
+      }
+      const btn = document.getElementById("groupCheckoutBtn");
+      btn.disabled = true;
+      const res = await fetch(`/api/group/${encodeURIComponent(groupCode)}/checkout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      btn.disabled = false;
+      if (!res.ok || !data.ok) {
+        msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300 text-[11px]";
+        msg.textContent = data.error || "Could not lock group order for checkout.";
+        msg.classList.remove("hidden");
+        return;
+      }
+      window.location.href = data.redirect || "/cart";
+    };
   </script>
   <style>
     body { background: #0f0f0f; color: #f8fafc; font-family: Inter, system-ui, -apple-system, sans-serif; }
@@ -124,9 +151,13 @@
         </div>
       </div>
 
-      <div class="bg-slate-800/40 border border-slate-800 rounded-2xl p-3.5 text-[11px] text-slate-400 space-y-1">
-        <div class="font-semibold text-slate-200">Host Tip</div>
-        <div>Once everyone adds their dishes, the host sees the live split per person and confirms the order inside Twiggy Genie.</div>
+      <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4 space-y-2.5 text-xs">
+        <div class="font-semibold text-slate-100">Host Checkout</div>
+        <div class="text-[11px] text-slate-400">Once everyone adds their dishes, lock the group and pay the combined total via Razorpay (UPI / Card) or COD on <b class="text-slate-200">/cart</b>.</div>
+        <div id="checkoutMsg" class="hidden rounded-xl px-3 py-2 border text-[11px]"></div>
+        <button id="groupCheckoutBtn" type="button" class="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold transition shadow-lg">
+          💳 Proceed to Group Payment →
+        </button>
       </div>
     </aside>
   </main>
