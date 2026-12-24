@@ -1,6 +1,6 @@
 # Twiggy Genie 🧞
 
-AI-native food delivery platform built for **India AI Open (Round 2)**: a Neon Postgres-backed Commerce API, a remote **Streamable HTTP MCP server** at `/mcp`, **Genie** (a streaming AI ordering assistant with code-enforced safety guardrails), **Razorpay Test Mode payments**, **live delivery agent tracking**, and a full **multi-page web app** styled in Matte Obsidian, Signal Coral, and Warm Bone.
+AI-native food delivery platform built for **India AI Open (Round 2)**: a Neon Postgres-backed Commerce API, a remote **Streamable HTTP MCP server** at `/mcp`, **Genie** (a streaming AI ordering assistant with code-enforced safety guardrails), **Razorpay Test Mode payments**, **live delivery agent tracking**, and a full **multi-page web app** styled in Matte Obsidian, Signal Coral, and Warm Bone. 
 
 - **Live App (Render):** `https://twiggy-genie-yski.onrender.com`
 - **Remote MCP Endpoint:** `https://twiggy-genie-yski.onrender.com/mcp`
