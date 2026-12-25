@@ -1329,6 +1329,63 @@ app.post("/api/orders/:id/cancel", requireAuth, async (c) => {
   return c.json(res, res.ok ? 200 : 400);
 });
 
+app.post("/api/orders/:id/reorder", requireAuth, async (c) => {
+  const user = c.get("user");
+  const orderId = c.req.param("id");
+  const [order] = await db
+    .select()
+    .from(schema.orders)
+    .where(eq(schema.orders.id, orderId))
+    .limit(1);
+
+  if (!order || order.userId !== user.id) {
+    return c.json({ ok: false, error: "Order not found." }, 404);
+  }
+
+  const pastItems = await db
+    .select()
+    .from(schema.orderItems)
+    .where(eq(schema.orderItems.orderId, orderId));
+
+  if (pastItems.length === 0) {
+    return c.json({ ok: false, error: "No items found on this order to reorder." }, 400);
+  }
+
+  const added: Array<{ dish_id: string; quantity: number }> = [];
+  const blocked: Array<{ dish_id: string; dish_name: string; code: string; message: string }> = [];
+
+  for (const item of pastItems) {
+    const res: any = await addToCart(user, {
+      dish_id: item.dishId,
+      quantity: item.quantity,
+      ...(item.notes ? { notes: item.notes } : {}),
+    });
+    if (res?.ok) {
+      added.push({ dish_id: item.dishId, quantity: item.quantity });
+    } else {
+      blocked.push({
+        dish_id: item.dishId,
+        dish_name: item.dishName,
+        code: res?.code ?? "BLOCKED",
+        message: res?.message ?? "Blocked by safety guardrails.",
+      });
+    }
+  }
+
+  return c.json(
+    {
+      ok: added.length > 0,
+      order_id: orderId,
+      added_count: added.length,
+      blocked_count: blocked.length,
+      added,
+      blocked,
+      redirect: "/cart",
+    },
+    added.length > 0 ? 200 : 422
+  );
+});
+
 const honoListener = getRequestListener(app.fetch);
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 3001);
 
