@@ -124,6 +124,7 @@ export async function getUserByToken(token: string): Promise<AuthUser | null> {
     diet: row.user.diet as DietType,
     allergens: row.user.allergens ?? [],
     defaultBudget: row.user.defaultBudget,
+    isEvalUser: row.user.isEvalUser,
   };
 }
 

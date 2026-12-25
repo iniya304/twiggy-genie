@@ -920,7 +920,7 @@ app.post("/api/payments/create-order", requireAuth, async (c) => {
   const highValueConfirmed = Boolean(body?.high_value_confirmed);
 
   const preview = await previewOrder(user, address);
-  if (!preview.ok || !preview.confirmation_id) {
+  if (!preview.ok || !("confirmation_id" in preview) || !preview.confirmation_id) {
     return c.json(preview, 400);
   }
   if (preview.requires_high_value_confirm && !highValueConfirmed) {
