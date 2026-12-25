@@ -1146,6 +1146,9 @@ app.get("/api/rider/orders", async (c) => {
         id: o.id,
         status: o.status,
         total: o.total,
+        payment_method: o.paymentMethod,
+        payment_provider: o.paymentProvider,
+        payment_status: o.paymentStatus,
         rider_name: o.riderName ?? fallback.name,
         rider_phone: o.riderPhone ?? fallback.phone,
         restaurant: {
@@ -1204,6 +1207,42 @@ app.post("/api/rider/orders/:id/location", async (c) => {
   }
 
   return c.json({ ok: true, order_id: orderId, status: nextStatus, lat, lng });
+});
+
+app.post("/api/rider/orders/:id/cod", async (c) => {
+  const orderId = c.req.param("id");
+  const body = await c.req.json().catch(() => ({}));
+  if (typeof body?.collected !== "boolean") {
+    return c.json({ error: "Boolean field 'collected' is required." }, 400);
+  }
+
+  const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
+  if (!order) return c.json({ error: "Order not found." }, 404);
+
+  const isCod = order.paymentMethod === "COD" || order.paymentProvider === "COD";
+  if (!isCod) {
+    return c.json({ error: "This order is not a Cash on Delivery order." }, 400);
+  }
+
+  const nextPaymentStatus = body.collected ? "PAID" : "FAILED";
+  await db
+    .update(schema.orders)
+    .set({
+      paymentStatus: nextPaymentStatus,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.orders.id, orderId));
+
+  await db.insert(schema.orderEvents).values({
+    id: `oe_${crypto.randomUUID().slice(0, 12)}`,
+    orderId,
+    status: order.status,
+    message: body.collected
+      ? `Cash on Delivery collected by rider (₹${order.total}).`
+      : `Cash on Delivery NOT received — flagged by rider.`,
+  });
+
+  return c.json({ ok: true, order_id: orderId, payment_status: nextPaymentStatus });
 });
 
 app.get("/api/orders/:id", requireAuth, async (c) => {
