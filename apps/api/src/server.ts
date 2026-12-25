@@ -1358,7 +1358,6 @@ app.post("/api/orders/:id/reorder", requireAuth, async (c) => {
     const res: any = await addToCart(user, {
       dish_id: item.dishId,
       quantity: item.quantity,
-      ...(item.notes ? { notes: item.notes } : {}),
     });
     if (res?.ok) {
       added.push({ dish_id: item.dishId, quantity: item.quantity });
