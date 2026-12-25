@@ -887,6 +887,7 @@ app.get("/api/admin/orders", async (c) => {
       payment_status: o.paymentStatus,
       eta_minutes: o.etaMinutes,
       address: o.address,
+      delivery_instructions: o.deliveryInstructions ?? null,
       placed_at: o.placedAt.toISOString(),
     }));
 
@@ -989,6 +990,7 @@ app.post("/api/payments/create-order", requireAuth, async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const address = typeof body?.address === "string" && body.address.trim() ? body.address.trim() : user.address;
   const highValueConfirmed = Boolean(body?.high_value_confirmed);
+  const deliveryInstructions = String(body?.delivery_instructions ?? "").trim().slice(0, 240) || null;
 
   const preview = await previewOrder(user, address);
   if (!preview.ok || !("confirmation_id" in preview) || !preview.confirmation_id) {
@@ -1094,6 +1096,7 @@ app.post("/api/payments/verify-and-place", requireAuth, async (c) => {
     .set({
       paymentProvider: finalProvider,
       paymentStatus: finalStatus,
+      deliveryInstructions,
       paymentMethod: method,
       paymentOrderId: razorpayOrderId,
       paymentId: paymentIdToSave,
@@ -1229,6 +1232,7 @@ app.get("/api/rider/orders", async (c) => {
         },
         customer: {
           address: o.address,
+          delivery_instructions: o.deliveryInstructions ?? null,
           lat: customer?.lat ?? rest?.lat ?? 12.9716,
           lng: customer?.lng ?? rest?.lng ?? 77.5946,
         },
@@ -1416,6 +1420,7 @@ async function ensureOrdersColumns() {
     `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_lat double precision`,
     `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_lng double precision`,
     `ALTER TABLE orders ADD COLUMN IF NOT EXISTS rider_updated_at timestamp`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_instructions text`,
   ];
   for (const q of stmts) {
     try {

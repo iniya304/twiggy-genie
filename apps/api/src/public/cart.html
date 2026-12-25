@@ -89,6 +89,11 @@
           <input id="deliveryAddr" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-orange-500" />
         </label>
 
+        <label class="block space-y-1">
+          <span class="text-slate-300 font-medium">Delivery Instructions <span class="text-slate-500 font-normal">(optional)</span></span>
+          <input id="deliveryInstructions" type="text" maxlength="240" placeholder="e.g. Leave at gate, ring bell once, call on arrival" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder:text-slate-500 outline-none focus:border-orange-500" />
+        </label>
+
         <div class="space-y-1.5">
           <span class="text-slate-300 font-medium block">Payment Method</span>
           <div id="pgModeBadge" class="text-[10px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400">Checking gateway...</div>
@@ -266,6 +271,7 @@
       const addr = document.getElementById("deliveryAddr").value.trim() || state.user.address;
       const payMethod = document.querySelector("input[name='payMethod']:checked")?.value || "UPI";
       const highValOk = document.getElementById("highValueCheck").checked;
+      const deliveryNotes = document.getElementById("deliveryInstructions").value.trim();
 
       const createRes = await fetch("/api/payments/create-order", {
         method: "POST",
@@ -294,6 +300,7 @@
           handler: async (resp) => finalizeOrder({
             confirmation_id: created.confirmation_id,
             high_value_confirmed: highValOk,
+            delivery_instructions: deliveryNotes,
             method: payMethod,
             provider: "RAZORPAY",
             razorpay_order_id: resp.razorpay_order_id,
@@ -316,6 +323,7 @@
       await finalizeOrder({
         confirmation_id: created.confirmation_id,
         high_value_confirmed: highValOk,
+        delivery_instructions: deliveryNotes,
         method: payMethod,
         provider: created.provider || "DEMO",
       }, msg, btn);

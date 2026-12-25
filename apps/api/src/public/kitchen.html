@@ -182,6 +182,7 @@
               </div>
               <div class="text-slate-200 font-medium">${escapeHtml(o.restaurant_name || o.restaurant_id)}</div>
               <div class="text-slate-400">Deliver to: ${escapeHtml(o.address)}</div>
+              ${o.delivery_instructions ? `<div class="inline-block mt-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-200">📝 Note: ${escapeHtml(o.delivery_instructions)}</div>` : ""}
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <a href="/track/${encodeURIComponent(o.id)}" target="_blank" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15 transition">🗺️ Track</a>

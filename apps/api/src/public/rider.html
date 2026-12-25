@@ -159,6 +159,7 @@
                 </div>
                 <div class="font-semibold text-white">Pickup: ${escapeHtml(o.restaurant.name)}</div>
                 <div class="text-slate-400">Drop: ${escapeHtml(o.customer.address)}</div>
+                ${o.customer.delivery_instructions ? `<div class="inline-block mt-1 px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-200">📝 Note: ${escapeHtml(o.customer.delivery_instructions)}</div>` : ""}
               </div>
               <a href="/track/${encodeURIComponent(o.id)}" target="_blank" class="text-xs px-3 py-1.5 rounded-xl bg-slate-900 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/15 transition">
                 🗺️ View Customer Map

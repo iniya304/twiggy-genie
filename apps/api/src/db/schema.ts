@@ -16,6 +16,7 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   city: text("city").notNull(),
   address: text("address").notNull(),
+  deliveryInstructions: text("delivery_instructions"),
   lat: doublePrecision("lat").notNull(),
   lng: doublePrecision("lng").notNull(),
   diet: text("diet").notNull(), // veg | jain | eggetarian | nonveg
