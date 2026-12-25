@@ -68,10 +68,15 @@
         <input id="email" type="email" required placeholder="you@example.com" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
       </label>
 
-      <label class="block space-y-1.5">
-        <span class="text-slate-300 font-medium">Password</span>
+      <div class="block space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label for="password" class="text-slate-300 font-medium">Password</label>
+          <button id="forgotPasswordBtn" type="button" class="text-orange-400 hover:text-orange-300 font-medium underline underline-offset-2 transition">
+            Forgot password?
+          </button>
+        </div>
         <input id="password" type="password" required placeholder="Enter your password" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
-      </label>
+      </div>
 
       <div id="errBox" class="hidden text-xs bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-xl px-3.5 py-2"></div>
 
@@ -81,11 +86,11 @@
     </form>
 
 
-    <!-- Change Password / Verification Reset Panel (auto-opens on 5th failed login) -->
+    <!-- Change Password / Verification Reset Panel (accessible via Forgot password? or 5th failed login) -->
     <div id="resetPanel" class="hidden mt-5 p-4 rounded-2xl bg-slate-800/90 border border-amber-500/40 space-y-3 text-xs">
-      <div class="font-semibold text-sm text-amber-300">🔐 Change Password (Verification Required)</div>
+      <div class="font-semibold text-sm text-amber-300">🔐 Reset Password (Email Verification)</div>
       <p class="text-slate-300 leading-relaxed">
-        Verify your email with a 6-digit security code, then set a new password.
+        Verify your email above with a 6-digit security code, then set a new password.
       </p>
       <div id="resetOtpBox" class="hidden bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 rounded-xl px-3 py-2 text-center">
         Demo Mode Code: <b id="resetDemoCode" class="font-mono text-base tracking-widest ml-1"></b>
@@ -129,6 +134,17 @@
 
     const errBox = document.getElementById("errBox");
     const submitBtn = document.getElementById("submitBtn");
+
+    document.getElementById("forgotPasswordBtn").onclick = () => {
+      const panel = document.getElementById("resetPanel");
+      const opening = panel.classList.contains("hidden");
+      panel.classList.toggle("hidden");
+      if (opening) {
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        const emailInput = document.getElementById("email");
+        if (!emailInput.value.trim()) emailInput.focus();
+      }
+    };
 
     document.getElementById("loginForm").onsubmit = async (e) => {
       e.preventDefault();
