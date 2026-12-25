@@ -197,13 +197,53 @@ app.post("/api/auth/verify-otp", async (c) => {
     return c.json({ ok: false, error: `Invalid code (${5 - nextAttempts} attempts left).` }, 400);
   }
   await db.delete(schema.otpCodes).where(eq(schema.otpCodes.email, email));
-  return c.json({ ok: true, verified: true });
+  const verification_token = signOtpProof(email);
+  return c.json({ ok: true, verified: true, verification_token });
 });
+
+function getOtpProofSecret(): string {
+  return process.env.OTP_PROOF_SECRET || process.env.DATABASE_URL || "twiggy-genie-otp-proof";
+}
+
+function signOtpProof(email: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ email: email.trim().toLowerCase(), exp: Date.now() + 15 * 60 * 1000 })
+  ).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getOtpProofSecret())
+    .update(payload)
+    .digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifyOtpProof(token: string, expectedEmail: string): boolean {
+  if (!token || !token.includes(".")) return false;
+  const [payload, sig] = token.split(".", 2);
+  if (!payload || !sig) return false;
+  const expectedSig = crypto
+    .createHmac("sha256", getOtpProofSecret())
+    .update(payload)
+    .digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    return parsed?.email === expectedEmail.trim().toLowerCase() && Number(parsed?.exp) > Date.now();
+  } catch {
+    return false;
+  }
+}
 
 app.post("/api/auth/signup", async (c) => {
   const body = await c.req.json();
   if (!body?.email || !body?.password || String(body.password).length < 6) {
     return c.json({ error: "Valid email and password (min 6 chars) are required." }, 400);
+  }
+  const email = String(body.email).trim().toLowerCase();
+  const verificationToken = String(body?.verification_token ?? "").trim();
+  if (!verifyOtpProof(verificationToken, email)) {
+    return c.json({ error: "Please verify your email with the 6-digit OTP first." }, 403);
   }
   const res = await signupUser({
     email: String(body.email),

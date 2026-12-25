@@ -226,7 +226,7 @@
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(pending),
+        body: JSON.stringify({ ...pending, verification_token: vData.verification_token }),
       });
       const data = await res.json();
       if (!res.ok) {
