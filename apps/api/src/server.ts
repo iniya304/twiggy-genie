@@ -882,12 +882,43 @@ app.get("/api/admin/orders", async (c) => {
       restaurant_name: restMap.get(o.restaurantId) ?? o.restaurantId,
       status: o.status,
       total: o.total,
+      payment_method: o.paymentMethod,
+      payment_provider: o.paymentProvider,
+      payment_status: o.paymentStatus,
       eta_minutes: o.etaMinutes,
       address: o.address,
       placed_at: o.placedAt.toISOString(),
     }));
 
-  return c.json({ orders: sorted });
+  const summary = {
+    cod_collected_total: 0,
+    cod_collected_count: 0,
+    cod_pending_total: 0,
+    cod_pending_count: 0,
+    cod_issue_total: 0,
+    cod_issue_count: 0,
+    prepaid_paid_total: 0,
+  };
+  for (const o of allOrders) {
+    if (o.status === "CANCELLED") continue;
+    const isCod = o.paymentMethod === "COD" || o.paymentProvider === "COD";
+    if (isCod) {
+      if (o.paymentStatus === "PAID") {
+        summary.cod_collected_total += o.total;
+        summary.cod_collected_count += 1;
+      } else if (o.paymentStatus === "FAILED") {
+        summary.cod_issue_total += o.total;
+        summary.cod_issue_count += 1;
+      } else {
+        summary.cod_pending_total += o.total;
+        summary.cod_pending_count += 1;
+      }
+    } else if (o.paymentStatus === "PAID") {
+      summary.prepaid_paid_total += o.total;
+    }
+  }
+
+  return c.json({ orders: sorted, summary });
 });
 
 app.post("/api/admin/orders/:id/status", async (c) => {
