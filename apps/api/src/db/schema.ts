@@ -16,7 +16,6 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   city: text("city").notNull(),
   address: text("address").notNull(),
-  deliveryInstructions: text("delivery_instructions"),
   lat: doublePrecision("lat").notNull(),
   lng: doublePrecision("lng").notNull(),
   diet: text("diet").notNull(), // veg | jain | eggetarian | nonveg
@@ -132,6 +131,7 @@ export const orders = pgTable("orders", {
   taxes: integer("taxes").notNull(),
   total: integer("total").notNull(),
   address: text("address").notNull(),
+  deliveryInstructions: text("delivery_instructions"),
   etaMinutes: integer("eta_minutes").notNull(),
   cancelReason: text("cancel_reason"),
   paymentProvider: text("payment_provider").notNull().default("DEMO"), // RAZORPAY | DEMO | COD

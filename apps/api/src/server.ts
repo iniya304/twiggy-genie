@@ -990,7 +990,6 @@ app.post("/api/payments/create-order", requireAuth, async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const address = typeof body?.address === "string" && body.address.trim() ? body.address.trim() : user.address;
   const highValueConfirmed = Boolean(body?.high_value_confirmed);
-  const deliveryInstructions = String(body?.delivery_instructions ?? "").trim().slice(0, 240) || null;
 
   const preview = await previewOrder(user, address);
   if (!preview.ok || !("confirmation_id" in preview) || !preview.confirmation_id) {
@@ -1041,6 +1040,7 @@ app.post("/api/payments/verify-and-place", requireAuth, async (c) => {
   const method = String(body?.method ?? "UPI").toUpperCase();
   const provider = String(body?.provider ?? "DEMO").toUpperCase();
   const highValueConfirmed = Boolean(body?.high_value_confirmed);
+  const deliveryInstructions = String(body?.delivery_instructions ?? "").trim().slice(0, 240) || null;
   const razorpayOrderId = body?.razorpay_order_id ? String(body.razorpay_order_id) : null;
   const razorpayPaymentId = body?.razorpay_payment_id ? String(body.razorpay_payment_id) : null;
   const razorpaySignature = body?.razorpay_signature ? String(body.razorpay_signature) : null;
