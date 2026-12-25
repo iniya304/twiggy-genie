@@ -867,8 +867,24 @@ app.post("/api/orders", requireAuth, async (c) => {
 });
 
 
+// Optional Staff PIN middleware (open when ADMIN_PIN env var is unset)
+async function requireStaffPin(c: any, next: () => Promise<void>) {
+  const configuredPin = process.env.ADMIN_PIN?.trim() || "";
+  if (!configuredPin) {
+    await next();
+    return;
+  }
+  const providedPin = String(c.req.header("x-staff-pin") ?? "").trim();
+  const a = Buffer.from(providedPin);
+  const b = Buffer.from(configuredPin);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return c.json({ error: "Staff PIN required.", pin_required: true }, 401);
+  }
+  await next();
+}
+
 // Restaurant Kitchen Dashboard API (demo-friendly live order status controls)
-app.get("/api/admin/orders", async (c) => {
+app.get("/api/admin/orders", requireStaffPin, async (c) => {
   const allOrders = await db.select().from(schema.orders);
   const allRests = await db.select().from(schema.restaurants);
   const restMap = new Map(allRests.map((r) => [r.id, r.name]));
@@ -922,7 +938,7 @@ app.get("/api/admin/orders", async (c) => {
   return c.json({ orders: sorted, summary });
 });
 
-app.post("/api/admin/orders/:id/status", async (c) => {
+app.post("/api/admin/orders/:id/status", requireStaffPin, async (c) => {
   const orderId = c.req.param("id");
   const body = await c.req.json();
   const nextStatus = String(body?.status ?? "").toUpperCase();
@@ -1202,7 +1218,7 @@ app.get("/api/orders/:id/tracking/stream", async (c) => {
 });
 
 // Rider Companion App APIs
-app.get("/api/rider/orders", async (c) => {
+app.get("/api/rider/orders", requireStaffPin, async (c) => {
   const allOrders = await db.select().from(schema.orders);
   const allRests = await db.select().from(schema.restaurants);
   const allUsers = await db.select().from(schema.users);
@@ -1242,7 +1258,7 @@ app.get("/api/rider/orders", async (c) => {
   return c.json({ orders: list });
 });
 
-app.post("/api/rider/orders/:id/location", async (c) => {
+app.post("/api/rider/orders/:id/location", requireStaffPin, async (c) => {
   const orderId = c.req.param("id");
   const body = await c.req.json().catch(() => ({}));
   const lat = Number(body?.lat);
@@ -1284,7 +1300,7 @@ app.post("/api/rider/orders/:id/location", async (c) => {
   return c.json({ ok: true, order_id: orderId, status: nextStatus, lat, lng });
 });
 
-app.post("/api/rider/orders/:id/cod", async (c) => {
+app.post("/api/rider/orders/:id/cod", requireStaffPin, async (c) => {
   const orderId = c.req.param("id");
   const body = await c.req.json().catch(() => ({}));
   if (typeof body?.collected !== "boolean") {

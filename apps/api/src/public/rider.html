@@ -71,6 +71,19 @@
       <div class="text-sm text-slate-400 text-center py-10">Loading active deliveries...</div>
     </div>
   </main>
+  <div id="pinModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-4 text-xs shadow-2xl">
+      <div class="text-center space-y-1">
+        <div class="text-3xl">🔒</div>
+        <h2 class="text-base font-bold text-white">Staff PIN Required</h2>
+        <p class="text-slate-400">Enter the <code class="text-orange-300">ADMIN_PIN</code> to access this dashboard.</p>
+      </div>
+      <input id="staffPinInput" type="password" inputmode="numeric" placeholder="Enter PIN" class="w-full bg-slate-800 border border-slate-700 focus:border-orange-500 rounded-xl px-3.5 py-2.5 text-center text-sm tracking-widest text-white outline-none" />
+      <div id="pinErr" class="hidden text-rose-300 bg-rose-500/15 border border-rose-500/40 rounded-lg px-3 py-1.5 text-center"></div>
+      <button id="pinSubmitBtn" type="button" class="w-full py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-sm font-bold text-white transition">Unlock Dashboard</button>
+    </div>
+  </div>
+
 
   <script>
     let watchId = null;
@@ -87,8 +100,40 @@
       el.classList.remove("hidden");
     }
 
+    function staffHeaders(extra = {}) {
+      const pin = sessionStorage.getItem("twiggy_staff_pin") || "";
+      return pin ? { ...extra, "x-staff-pin": pin } : extra;
+    }
+
+    function showPinModal(errMsg = "") {
+      document.getElementById("pinModal").classList.remove("hidden");
+      const err = document.getElementById("pinErr");
+      if (errMsg) {
+        err.textContent = errMsg;
+        err.classList.remove("hidden");
+      } else {
+        err.classList.add("hidden");
+      }
+      setTimeout(() => document.getElementById("staffPinInput").focus(), 50);
+    }
+
+    document.getElementById("pinSubmitBtn").onclick = () => {
+      const val = document.getElementById("staffPinInput").value.trim();
+      if (!val) { showPinModal("Please enter a PIN."); return; }
+      sessionStorage.setItem("twiggy_staff_pin", val);
+      document.getElementById("pinModal").classList.add("hidden");
+      loadOrders();
+    };
+    document.getElementById("staffPinInput").onkeydown = (e) => {
+      if (e.key === "Enter") document.getElementById("pinSubmitBtn").click();
+    };
+
     async function loadOrders() {
-      const res = await fetch("/api/rider/orders");
+      const res = await fetch("/api/rider/orders", { headers: staffHeaders() });
+      if (res.status === 401) {
+        showPinModal(sessionStorage.getItem("twiggy_staff_pin") ? "Incorrect PIN. Try again." : "");
+        return;
+      }
       const data = await res.json();
       const wrap = document.getElementById("ordersList");
       const orders = data.orders || [];
@@ -192,7 +237,7 @@
     async function sendPing(orderId, lat, lng, status) {
       await fetch(`/api/rider/orders/${encodeURIComponent(orderId)}/location`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: staffHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ lat, lng, ...(status ? { status } : {}) }),
       });
     }
@@ -201,7 +246,7 @@
       try {
         const res = await fetch(`/api/rider/orders/${encodeURIComponent(orderId)}/cod`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: staffHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ collected }),
         });
         const data = await res.json();
@@ -280,7 +325,7 @@
       }
       await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: staffHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ status: "DELIVERED" }),
       });
       notice(`Order ${orderId} marked DELIVERED.`);
