@@ -175,7 +175,8 @@
     function matchesDiet(dish, diet) {
       if (diet === "jain") return dish.veg_type === "veg" && Boolean(dish.jain_friendly);
       if (diet === "veg") return dish.veg_type === "veg";
-      if (diet === "eggetarian") return dish.veg_type === "veg" || dish.veg_type === "egg";
+      if (diet === "eggetarian") return dish.veg_type === "egg";
+      if (diet === "nonveg") return dish.veg_type === "nonveg";
       return true;
     }
 
