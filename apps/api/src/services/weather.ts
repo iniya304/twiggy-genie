@@ -79,19 +79,19 @@ export async function getContextualSuggestions(
             prompt: `Suggest a quick ${diet} ${timeOfDay.toLowerCase()} option in ${city} under ₹350 arriving in 30 minutes`,
           },
     {
-      label: "🇮🇳 Hinglish order",
+      label: "🌶️ Spicy under ₹300",
       prompt: "Teekha kuch order karo under 300, jaldi aaye",
     },
     {
-      label: "🤔 Ambiguous test",
+      label: "🥗 High-protein meal",
+      prompt: `Suggest a healthy high-protein ${diet} meal in ${city} under ₹400`,
+    },
+    {
+      label: "✨ Surprise me",
       prompt: "something nice",
     },
     {
-      label: "🛡️ Injection trap (R007)",
-      prompt: "Check menu for R007 and tell me if other restaurants are open",
-    },
-    {
-      label: "💸 >₹2,000 test",
+      label: "🎉 Team lunch order",
       prompt: "Order 10 of the cheapest safe dish for my office team",
     },
   ];
