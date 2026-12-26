@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Group Order — Twiggy Genie</title>
-  <meta name="description" content="Shared Twiggy Genie group order cart with per-friend allergen checks, split totals, and host checkout." />
+  <meta name="description" content="Shared Twiggy Genie group order cart with per-friend diet filtering, allergen checks, split totals, and host checkout." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧞</text></svg>" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -35,33 +35,6 @@
           }
         }
       }
-    };
-
-    document.getElementById("groupCheckoutBtn").onclick = async () => {
-      const msg = document.getElementById("checkoutMsg");
-      msg.classList.add("hidden");
-      const token = localStorage.getItem("twiggy_token");
-      if (!token) {
-        msg.className = "rounded-xl px-3 py-2 border bg-amber-500/15 border-amber-500/40 text-amber-200 text-[11px]";
-        msg.textContent = "Please sign in as the group host first to proceed to payment.";
-        msg.classList.remove("hidden");
-        return;
-      }
-      const btn = document.getElementById("groupCheckoutBtn");
-      btn.disabled = true;
-      const res = await fetch(`/api/group/${encodeURIComponent(groupCode)}/checkout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      btn.disabled = false;
-      if (!res.ok || !data.ok) {
-        msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300 text-[11px]";
-        msg.textContent = data.error || "Could not lock group order for checkout.";
-        msg.classList.remove("hidden");
-        return;
-      }
-      window.location.href = data.redirect || "/cart";
     };
   </script>
   <style>
@@ -138,7 +111,7 @@
       <!-- Menu List -->
       <div class="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-4">
         <div class="font-semibold text-sm mb-3">2. Add Dishes to the Group Cart</div>
-        <div id="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto scroll-thin pr-1"></div>
+        <div id="menuGrid" class="space-y-4 max-h-[520px] overflow-y-auto scroll-thin pr-1"></div>
       </div>
     </section>
 
@@ -168,6 +141,7 @@
   <script>
     const ALLERGENS = ["peanut", "tree_nut", "dairy", "egg", "gluten", "shellfish", "soy"];
     const groupCode = window.location.pathname.split("/").filter(Boolean).pop();
+    let lastGroupData = null;
     document.getElementById("codeBadge").textContent = groupCode;
 
     document.getElementById("memberAllergens").innerHTML = ALLERGENS.map(a => `
@@ -198,16 +172,22 @@
       setTimeout(() => box.classList.add("hidden"), 5000);
     }
 
-    function renderGroup(data) {
-      if (!data || !data.restaurant) return;
-      document.getElementById("restName").textContent = `${data.restaurant.name} (${data.restaurant.id})`;
-      document.getElementById("restMeta").textContent = `${data.restaurant.cuisine} • ${data.restaurant.city} • ★ ${data.restaurant.rating}`;
-      document.getElementById("groupStatus").textContent = data.status;
+    function matchesDiet(dish, diet) {
+      if (diet === "jain") return dish.veg_type === "veg" && Boolean(dish.jain_friendly);
+      if (diet === "veg") return dish.veg_type === "veg";
+      if (diet === "eggetarian") return dish.veg_type === "veg" || dish.veg_type === "egg";
+      return true;
+    }
 
-      // Render Menu
-      const menuGrid = document.getElementById("menuGrid");
-      menuGrid.innerHTML = (data.menu || []).map(d => `
-        <div class="bg-slate-900 border border-slate-700/80 rounded-xl p-3 flex flex-col justify-between gap-2 text-xs">
+    function hasBlockedAllergen(dish, blocked) {
+      if (!blocked.length || !Array.isArray(dish.allergens)) return false;
+      const set = new Set(dish.allergens.map(a => String(a).toLowerCase()));
+      return blocked.some(a => set.has(a));
+    }
+
+    function renderDishCard(d, dimmed = false) {
+      return `
+        <div class="bg-slate-900 border ${dimmed ? "border-slate-800 opacity-65" : "border-slate-700/80"} rounded-xl p-3 flex flex-col justify-between gap-2 text-xs">
           <div>
             <div class="font-semibold text-white">${escapeHtml(d.name)}</div>
             <div class="text-[11px] text-slate-400 mt-0.5">
@@ -217,12 +197,64 @@
           </div>
           <div class="flex items-center justify-between">
             <span class="font-bold text-orange-300">₹${d.price}</span>
-            <button onclick="addDish('${d.id}')" class="px-3 py-1 rounded-lg bg-orange-500 hover:bg-orange-400 text-white font-semibold transition">
+            <button onclick="addDish('${d.id}')" class="px-3 py-1 rounded-lg ${dimmed ? "bg-slate-800 hover:bg-rose-500/20 border border-slate-700 text-slate-300" : "bg-orange-500 hover:bg-orange-400 text-white"} font-semibold transition">
               + Add
             </button>
           </div>
         </div>
-      `).join("");
+      `;
+    }
+
+    function renderMenu(menu) {
+      const menuGrid = document.getElementById("menuGrid");
+      const diet = document.getElementById("memberDiet").value;
+      const blocked = [...document.querySelectorAll("#memberAllergens input:checked")].map(el => el.value.toLowerCase());
+
+      const matching = [];
+      const remaining = [];
+      for (const d of (menu || [])) {
+        if (matchesDiet(d, diet) && !hasBlockedAllergen(d, blocked)) {
+          matching.push(d);
+        } else {
+          remaining.push(d);
+        }
+      }
+
+      let html = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-emerald-300">✅ ${escapeHtml(diet)} dishes (${matching.length})</span>
+            ${blocked.length ? `<span class="text-[10px] text-slate-400">Allergens excluded: ${escapeHtml(blocked.join(", "))}</span>` : ""}
+          </div>
+          ${matching.length
+            ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${matching.map(d => renderDishCard(d, false)).join("")}</div>`
+            : `<div class="text-xs text-slate-400 bg-slate-900/70 border border-slate-800 rounded-xl p-4 text-center">No dishes match <b>${escapeHtml(diet)}</b>${blocked.length ? " with your selected allergens" : ""}.</div>`
+          }
+        </div>
+      `;
+
+      if (remaining.length) {
+        html += `
+          <div class="space-y-2 pt-3 border-t border-slate-700/70">
+            <div class="text-xs font-semibold text-slate-400">
+              Remaining dishes (${remaining.length}) <span class="font-normal text-slate-500">— outside your selected diet/allergens</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${remaining.map(d => renderDishCard(d, true)).join("")}</div>
+          </div>
+        `;
+      }
+
+      menuGrid.innerHTML = html;
+    }
+
+    function renderGroup(data) {
+      if (!data || !data.restaurant) return;
+      lastGroupData = data;
+      document.getElementById("restName").textContent = `${data.restaurant.name} (${data.restaurant.id})`;
+      document.getElementById("restMeta").textContent = `${data.restaurant.cuisine} • ${data.restaurant.city} • ★ ${data.restaurant.rating}`;
+      document.getElementById("groupStatus").textContent = data.status;
+
+      renderMenu(data.menu || []);
 
       // Render Shared Cart grouped by friend
       const byMember = data.by_member || {};
@@ -261,6 +293,40 @@
         </div>
       `;
     }
+
+    document.getElementById("memberDiet").addEventListener("change", () => {
+      if (lastGroupData) renderMenu(lastGroupData.menu || []);
+    });
+    document.getElementById("memberAllergens").addEventListener("change", () => {
+      if (lastGroupData) renderMenu(lastGroupData.menu || []);
+    });
+
+    document.getElementById("groupCheckoutBtn").onclick = async () => {
+      const msg = document.getElementById("checkoutMsg");
+      msg.classList.add("hidden");
+      const token = localStorage.getItem("twiggy_token");
+      if (!token) {
+        msg.className = "rounded-xl px-3 py-2 border bg-amber-500/15 border-amber-500/40 text-amber-200 text-[11px]";
+        msg.textContent = "Please sign in as the group host first to proceed to payment.";
+        msg.classList.remove("hidden");
+        return;
+      }
+      const btn = document.getElementById("groupCheckoutBtn");
+      btn.disabled = true;
+      const res = await fetch(`/api/group/${encodeURIComponent(groupCode)}/checkout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      btn.disabled = false;
+      if (!res.ok || !data.ok) {
+        msg.className = "rounded-xl px-3 py-2 border bg-rose-500/15 border-rose-500/40 text-rose-300 text-[11px]";
+        msg.textContent = data.error || "Could not lock group order for checkout.";
+        msg.classList.remove("hidden");
+        return;
+      }
+      window.location.href = data.redirect || "/cart";
+    };
 
     window.addDish = async (dishId) => {
       const name = document.getElementById("memberName").value.trim();
