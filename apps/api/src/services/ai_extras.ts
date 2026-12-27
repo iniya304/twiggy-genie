@@ -77,12 +77,15 @@ async function callGeminiJson(prompt: string): Promise<any | null> {
 function isSafeForProfile(dish: DishRow, diet: DietType, allergens: string[]): boolean {
   return !checkDishGuardrails({
     profile: { diet, allergens },
+    restaurantIsOpen: true,
     dish: {
       id: dish.id,
       name: dish.name,
       veg_type: dish.vegType as any,
       jain_friendly: dish.jainFriendly,
+      spice_level: dish.spiceLevel,
       allergens: dish.allergens ?? [],
+      price: dish.price,
     },
   });
 }
