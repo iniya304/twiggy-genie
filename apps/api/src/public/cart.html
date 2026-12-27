@@ -81,6 +81,19 @@
 
     <!-- Right: Checkout & Razorpay -->
     <aside class="lg:col-span-5 space-y-4">
+      <div id="aiOptimizeCard" class="hidden bg-slate-800/75 border border-orange-500/35 rounded-2xl p-5 space-y-3 text-xs">
+        <div>
+          <div class="font-bold text-sm text-orange-300">✨ Optimize my cart</div>
+          <div class="text-[11px] text-slate-400">Find safer, higher-protein, cheaper, or faster swaps at the same restaurant.</div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="optimizeCart('protein')" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 hover:border-emerald-500/60 text-emerald-300 font-semibold transition">💪 Higher Protein</button>
+          <button type="button" onclick="optimizeCart('budget')" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 hover:border-amber-500/60 text-amber-300 font-semibold transition">💰 Lower Cost</button>
+          <button type="button" onclick="optimizeCart('faster')" class="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 hover:border-cyan-500/60 text-cyan-300 font-semibold transition">⚡ Faster ETA</button>
+        </div>
+        <div id="aiSwapOut" class="hidden space-y-2 pt-2 border-t border-slate-700/70"></div>
+      </div>
+
       <div id="checkoutCard" class="hidden bg-slate-800/75 border border-slate-700/80 rounded-2xl p-5 space-y-4 text-xs">
         <h2 class="font-bold text-base">Payment &amp; Delivery</h2>
 
@@ -163,6 +176,7 @@
       if (!cart || !cart.items || cart.items.length === 0) {
         clearBtn.classList.add("hidden");
         checkout.classList.add("hidden");
+        document.getElementById("aiOptimizeCard").classList.add("hidden");
         box.innerHTML = `
           <div class="py-10 text-center space-y-4">
             <div class="text-4xl">🛒</div>
@@ -177,6 +191,7 @@
 
       clearBtn.classList.remove("hidden");
       checkout.classList.remove("hidden");
+      document.getElementById("aiOptimizeCard").classList.remove("hidden");
       document.getElementById("highValueWrap").classList.toggle("hidden", !cart.requires_high_value_confirm);
 
       box.innerHTML = `
@@ -327,6 +342,75 @@
         method: payMethod,
         provider: created.provider || "DEMO",
       }, msg, btn);
+    };
+
+    window.optimizeCart = async (goal) => {
+      const out = document.getElementById("aiSwapOut");
+      out.classList.remove("hidden");
+      out.innerHTML = `<div class="text-slate-400">Checking safe menu swaps...</div>`;
+      try {
+        const res = await fetch("/api/cart/ai-optimize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ goal }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          out.innerHTML = `<div class="text-rose-300">${escapeHtml(data.error || "Could not optimize cart.")}</div>`;
+          return;
+        }
+        const swaps = data.swaps || [];
+        if (swaps.length === 0) {
+          out.innerHTML = `<div class="text-emerald-300">✓ Your cart is already well optimized for this goal!</div>`;
+          return;
+        }
+        out.innerHTML = `
+          <div class="text-[10px] text-emerald-300">🛡️ Guardrail-verified swaps (${escapeHtml(data.source === "gemini" ? "Gemini AI" : "Smart Fallback")})</div>
+          ${swaps.map(sw => `
+            <div class="bg-slate-900 border border-slate-700/80 rounded-xl p-2.5 space-y-1.5">
+              <div class="text-slate-200">
+                <span class="line-through text-slate-500">${escapeHtml(sw.from_dish_name)}</span>
+                <span class="mx-1 text-orange-400">→</span>
+                <b class="text-white">${escapeHtml(sw.to_dish_name)}</b>
+              </div>
+              <div class="text-[11px] text-slate-400">${escapeHtml(sw.reason)}</div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[10px] text-cyan-300">
+                  ${sw.price_delta <= 0 ? `Saves ₹${Math.abs(sw.price_delta)}` : `+₹${sw.price_delta}`}
+                  • ${sw.protein_delta_g >= 0 ? `+${sw.protein_delta_g}g` : `${sw.protein_delta_g}g`} protein (est.)
+                  ${sw.eta_delta_min < 0 ? ` • ${sw.eta_delta_min} min prep` : ""}
+                </span>
+                <button type="button" onclick="applyCartSwap('${sw.from_dish_id}', '${sw.to_dish_id}', ${sw.quantity})" class="px-3 py-1 rounded-lg bg-orange-500 hover:bg-orange-400 text-white font-bold text-[11px] transition">
+                  Swap
+                </button>
+              </div>
+            </div>
+          `).join("")}
+        `;
+      } catch (err) {
+        out.innerHTML = `<div class="text-rose-300">Network error: ${escapeHtml(err.message)}</div>`;
+      }
+    };
+
+    window.applyCartSwap = async (fromDishId, toDishId, qty) => {
+      const out = document.getElementById("aiSwapOut");
+      await fetch(`/api/cart/items/${encodeURIComponent(fromDishId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ quantity: 0 }),
+      });
+      const addRes = await fetch("/api/cart/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ dish_id: toDishId, quantity: qty }),
+      });
+      const data = await addRes.json();
+      if (!addRes.ok) {
+        out.innerHTML = `<div class="text-rose-300">${escapeHtml(data.message || data.error || "Swap blocked by guardrails.")}</div>`;
+        return;
+      }
+      renderCart(data.cart || null);
+      out.innerHTML = `<div class="text-emerald-300 font-semibold">✓ Swap applied safely!</div>`;
     };
 
     async function init() {

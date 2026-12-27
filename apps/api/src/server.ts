@@ -46,6 +46,11 @@ import { db, schema, sql } from "./db";
 import { handleMcpHttpRequest } from "./mcp";
 import { sendVerificationEmail } from "./services/email";
 import {
+  optimizeCartSwaps,
+  recommendGroupPicks,
+  type OptimizeGoal,
+} from "./services/ai_extras";
+import {
   createRazorpayOrder,
   getRazorpayKeyId,
   isRazorpayConfigured,
@@ -622,6 +627,76 @@ app.post("/api/group/:code/items", async (c) => {
   return c.json({ ok: true, group: await buildGroupPayload(code) }, 201);
 });
 
+
+app.post("/api/group/:code/ai-pick", async (c) => {
+  const code = c.req.param("code").toUpperCase();
+  const [group] = await db
+    .select()
+    .from(schema.groupOrders)
+    .where(eq(schema.groupOrders.code, code))
+    .limit(1);
+  if (!group) return c.json({ ok: false, error: "Group order not found." }, 404);
+
+  const body = await c.req.json().catch(() => ({}));
+  const rawMembers = Array.isArray(body?.members) ? body.members : [];
+  const members = rawMembers
+    .map((m: any) => ({
+      name: String(m?.name ?? "").trim(),
+      diet: (["veg", "jain", "eggetarian", "nonveg"].includes(m?.diet) ? m.diet : "veg") as DietType,
+      allergens: Array.isArray(m?.allergens) ? m.allergens.map((a: any) => String(a).toLowerCase()) : [],
+    }))
+    .filter((m: any) => m.name.length > 0)
+    .slice(0, 10);
+
+  if (members.length === 0) {
+    return c.json({ ok: false, error: "Add at least one friend's name first." }, 400);
+  }
+
+  const budgetPerPerson = Math.max(100, Math.min(5000, Number(body?.budget_per_person ?? 400) || 400));
+  const [rest] = await db
+    .select()
+    .from(schema.restaurants)
+    .where(eq(schema.restaurants.id, group.restaurantId))
+    .limit(1);
+  const restDishes = await db
+    .select()
+    .from(schema.dishes)
+    .where(eq(schema.dishes.restaurantId, group.restaurantId));
+
+  const result = await recommendGroupPicks(
+    rest?.name ?? group.restaurantId,
+    restDishes,
+    members,
+    budgetPerPerson
+  );
+  return c.json({ ok: true, ...result });
+});
+
+app.post("/api/cart/ai-optimize", requireAuth, async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json().catch(() => ({}));
+  const rawGoal = String(body?.goal ?? "protein").toLowerCase();
+  const goal: OptimizeGoal =
+    rawGoal === "budget" ? "budget" : rawGoal === "faster" ? "faster" : "protein";
+
+  const cart: any = await viewCart(user);
+  if (!cart || !Array.isArray(cart.items) || cart.items.length === 0 || !cart.restaurant?.id) {
+    return c.json({ ok: false, error: "Your cart is empty." }, 400);
+  }
+
+  const menuDishes = await db
+    .select()
+    .from(schema.dishes)
+    .where(eq(schema.dishes.restaurantId, cart.restaurant.id));
+
+  const result = await optimizeCartSwaps(
+    { diet: user.diet, allergens: user.allergens },
+    cart.items,
+    menuDishes,
+    goal
+  );
+  return c.json({ ok: true, goal, ...result });
+});
 
 app.post("/api/group/:code/checkout", requireAuth, async (c) => {
   const user = c.get("user");

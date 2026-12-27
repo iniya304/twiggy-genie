@@ -106,6 +106,30 @@
         </div>
       </div>
 
+      <!-- AI Group Picker -->
+      <div class="bg-slate-800/70 border border-orange-500/35 rounded-2xl p-4 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-sm text-orange-300">✨ AI Pick for Everyone</div>
+            <div class="text-[11px] text-slate-400">Let Gemini pick a balanced, guardrail-safe meal for your whole table.</div>
+          </div>
+          <label class="flex items-center gap-1.5 text-[11px] text-slate-300">
+            <span>Budget/person: ₹</span>
+            <input id="aiBudget" type="number" min="100" max="5000" value="400" class="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white outline-none focus:border-orange-500" />
+          </label>
+        </div>
+        <div id="aiMembersList" class="space-y-1.5"></div>
+        <div class="flex flex-wrap gap-2">
+          <button id="addAiMemberBtn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 hover:border-orange-500/50 text-slate-200 font-semibold transition">
+            + Add Friend
+          </button>
+          <button id="aiPickBtn" type="button" class="px-4 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold transition shadow">
+            ✨ Pick Meals
+          </button>
+        </div>
+        <div id="aiPicksOut" class="hidden space-y-2 pt-2 border-t border-slate-700/70"></div>
+      </div>
+
       <div id="toastBox" class="hidden text-xs rounded-xl px-3.5 py-2.5 border"></div>
 
       <!-- Menu List -->
@@ -371,6 +395,127 @@
       }
       renderGroup(data);
     }
+
+    const aiMembersState = [];
+    function renderAiMembers() {
+      const wrap = document.getElementById("aiMembersList");
+      if (aiMembersState.length === 0) {
+        wrap.innerHTML = `<div class="text-[11px] text-slate-400">Uses your name &amp; diet above by default — click <b>+ Add Friend</b> to plan for multiple people at once.</div>`;
+        return;
+      }
+      wrap.innerHTML = aiMembersState.map((m, idx) => `
+        <div class="flex flex-wrap items-center gap-2 bg-slate-900/80 border border-slate-700/80 rounded-xl px-2.5 py-1.5">
+          <input type="text" value="${escapeHtml(m.name)}" placeholder="Friend name" onchange="aiMembersState[${idx}].name = this.value.trim()" class="flex-1 min-w-[110px] bg-transparent border border-slate-700 rounded-lg px-2 py-1 text-white outline-none focus:border-orange-500" />
+          <select onchange="aiMembersState[${idx}].diet = this.value" class="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-white outline-none">
+            <option value="veg" ${m.diet === "veg" ? "selected" : ""}>veg</option>
+            <option value="jain" ${m.diet === "jain" ? "selected" : ""}>jain</option>
+            <option value="eggetarian" ${m.diet === "eggetarian" ? "selected" : ""}>eggetarian</option>
+            <option value="nonveg" ${m.diet === "nonveg" ? "selected" : ""}>nonveg</option>
+          </select>
+          <button type="button" onclick="aiMembersState.splice(${idx}, 1); renderAiMembers();" class="text-slate-400 hover:text-rose-400 px-1 font-bold">×</button>
+        </div>
+      `).join("");
+    }
+    window.aiMembersState = aiMembersState;
+    window.renderAiMembers = renderAiMembers;
+    renderAiMembers();
+
+    document.getElementById("addAiMemberBtn").onclick = () => {
+      aiMembersState.push({ name: "", diet: "veg", allergens: [] });
+      renderAiMembers();
+    };
+
+    let lastAiPicks = [];
+    document.getElementById("aiPickBtn").onclick = async () => {
+      const btn = document.getElementById("aiPickBtn");
+      const out = document.getElementById("aiPicksOut");
+      const myName = document.getElementById("memberName").value.trim();
+      const myDiet = document.getElementById("memberDiet").value;
+      const myAllergens = [...document.querySelectorAll("#memberAllergens input:checked")].map(el => el.value);
+
+      const members = [];
+      if (myName) members.push({ name: myName, diet: myDiet, allergens: myAllergens });
+      for (const m of aiMembersState) {
+        if (m.name && m.name.trim()) members.push({ name: m.name.trim(), diet: m.diet, allergens: m.allergens || [] });
+      }
+      if (members.length === 0) {
+        showToast("Enter your name above (or add a friend) first!", false);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "✨ Picking...";
+      out.classList.add("hidden");
+      try {
+        const budget = Number(document.getElementById("aiBudget").value) || 400;
+        const res = await fetch(`/api/group/${encodeURIComponent(groupCode)}/ai-pick`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ members, budget_per_person: budget }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          showToast(data.error || "Could not generate AI picks.", false);
+          return;
+        }
+        lastAiPicks = data.picks || [];
+        if (lastAiPicks.length === 0) {
+          out.innerHTML = `<div class="text-amber-300">No safe dishes found for the selected diets/allergens at this restaurant.</div>`;
+          out.classList.remove("hidden");
+          return;
+        }
+        out.innerHTML = `
+          <div class="flex items-center justify-between text-[11px] text-emerald-300">
+            <span>🛡️ All picks verified safe in code (${escapeHtml(data.source === "gemini" ? "Gemini AI" : "Smart Fallback")})</span>
+          </div>
+          ${lastAiPicks.map(p => `
+            <div class="bg-slate-900 border border-slate-700/80 rounded-xl p-2.5 flex items-start justify-between gap-2">
+              <div class="space-y-0.5">
+                <div class="font-semibold text-white">👤 ${escapeHtml(p.member_name)} <span class="text-[10px] text-slate-400">(${escapeHtml(p.diet)})</span> → <span class="text-orange-300">${escapeHtml(p.dish_name)}</span></div>
+                <div class="text-[11px] text-slate-400">${escapeHtml(p.reason)} • ~${p.est_calories} kcal • ~${p.est_protein_g}g protein</div>
+              </div>
+              <span class="font-bold text-orange-300 shrink-0">₹${p.price}</span>
+            </div>
+          `).join("")}
+          <button type="button" id="addAllAiPicksBtn" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
+            + Add All ${lastAiPicks.length} Picks to Group Cart
+          </button>
+        `;
+        out.classList.remove("hidden");
+        document.getElementById("addAllAiPicksBtn").onclick = async () => {
+          const addBtn = document.getElementById("addAllAiPicksBtn");
+          addBtn.disabled = true;
+          addBtn.textContent = "Adding...";
+          let okCount = 0;
+          for (const p of lastAiPicks) {
+            const r = await fetch(`/api/group/${encodeURIComponent(groupCode)}/items`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                member_name: p.member_name,
+                diet: p.diet,
+                allergens: p.allergens || [],
+                dish_id: p.dish_id,
+                quantity: 1,
+              }),
+            });
+            if (r.ok) {
+              okCount++;
+              const d = await r.json();
+              if (d.group) renderGroup(d.group);
+            }
+          }
+          showToast(`✓ Added ${okCount}/${lastAiPicks.length} AI picks to the shared group cart!`, okCount > 0);
+          addBtn.disabled = false;
+          addBtn.textContent = `✓ Added ${okCount} Picks`;
+        };
+      } catch (err) {
+        showToast("Network error: " + err.message, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✨ Pick Meals";
+      }
+    };
 
     loadGroup();
     // Auto-refresh every 5 seconds so friends see live additions
