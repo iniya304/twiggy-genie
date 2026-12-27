@@ -1,6 +1,6 @@
 # Twiggy Genie 🧞
 
-AI-native food delivery platform built for **India AI Open (Round 2)**: a Neon Postgres-backed Commerce API, a remote **Streamable HTTP MCP server** at `/mcp`, **Genie** (a streaming AI ordering assistant with code-enforced safety guardrails & preference memory), **Brevo/Resend HTTP OTP email verification**, **Razorpay Test Mode & COD payments**, **live delivery agent tracking**, **kitchen ops with COD reconciliation**, and a clean **multi-page web app** in Matte Obsidian (`#0F0F0F`), Signal Coral (`#FF5B37`), and Warm Bone (`#F0ECE4`).
+AI-native food delivery platform built for **India AI Open (Round 2)** and designed as a production-style portfolio app: a Neon Postgres-backed Commerce API, a remote **Streamable HTTP MCP server** at `/mcp`, **Genie** (a streaming AI ordering assistant with code-enforced safety guardrails & preference memory), **AI Group Picker** & **Smart Cart Optimizer**, **Brevo/Resend HTTP OTP email verification**, **Razorpay Test Mode & COD payments**, **live delivery agent tracking**, **kitchen ops with COD reconciliation**, and a **multi-page web app** in Matte Obsidian (`#0F0F0F`), Signal Coral (`#FF5B37`), and Warm Bone (`#F0ECE4`).
 
 - **Live App (Render):** `https://twiggy-genie-yski.onrender.com`
 - **Remote MCP Endpoint:** `https://twiggy-genie-yski.onrender.com/mcp`
@@ -34,7 +34,8 @@ AI-native food delivery platform built for **India AI Open (Round 2)**: a Neon P
 
 - **M4 Genie Web Agent:**
   - Streaming SSE chat powered by Gemini (`gemini-3.5-flash-lite`) using the exact same 8 tools.
-  - Supports multi-turn edits, one clarifying question on ambiguous requests, **Conflict Resolution** (suggests which single constraint to relax + nearest safe options), guided **`💳 Proceed to Payment →`** handoff to `/cart`, and persistent `localStorage` chat history across refreshes.
+  - Supports multi-turn edits, clarifying questions on ambiguous requests, **Conflict Resolution** (suggests which single constraint to relax + nearest safe options), guided **`💳 Proceed to Payment →`** handoff to `/cart`, **`🗑️ Clear Cart`** right inside the Live Cart sidebar, and persistent `localStorage` chat history across refreshes.
+  - Natural consumer starter prompt chips driven by live Open-Meteo weather & IST time of day (`Morning pick` / `Rainy craving` / `Beat the heat`, `Spicy under ₹300`, `High-protein meal`, `Surprise me`, `Team lunch order`).
 
 - **M5 Code-Enforced Guardrails:**
   - Hard diet & normalized allergen enforcement inside `packages/shared/src/guardrails.ts` (never prompt-only).
@@ -52,20 +53,21 @@ AI-native food delivery platform built for **India AI Open (Round 2)**: a Neon P
 - **G2 Preference Memory:** Pulls the logged-in user's top 3 recent non-cancelled orders from Neon Postgres so Genie can proactively offer *"your usual"* or repeat past dishes.
 - **G3 Live Order Tracking (SSE):** Real-time order status pushed live into both Genie chat (`/api/orders/:id/stream`) and the dedicated Leaflet tracking map (`/track/:id` via `/api/orders/:id/tracking/stream`).
 
-### Bonus & Product Features
+### AI Extensions & Product Features
 
+- **AI Group Picker (`/group/:code`, `POST /api/group/:code/ai-pick`):** Powered by Gemini (`gemini-3.5-flash-lite`) with code-enforced guardrails (`apps/api/src/services/ai_extras.ts`). Add multiple friends with distinct diets, allergens, and a budget per person; Genie picks a balanced, verified-safe dish for each person (with deterministic fallback if rate-limited) and offers **1-click Add All Picks to Group Cart**.
+- **Smart Cart Optimizer (`/cart`, `POST /api/cart/ai-optimize`):** Choose **💪 Higher Protein**, **💰 Lower Cost**, or **⚡ Faster ETA** to get up to 3 guardrail-verified menu swaps from the same restaurant with delta badges (`+g protein`, `₹ saved`, `min saved`) and a **1-click Swap** button.
+- **Group Orders (`/group`, `/group/:code`):** Shareable links, strict diet-first menu grouping (`veg`, `jain`, `eggetarian`, `nonveg` shown first, remaining dishes dimmed below), per-friend diet/allergen guardrails, live split bill, and **Host Checkout (`POST /api/group/:code/checkout`)** locking the group and merging duplicate items into `/cart`.
 - **Continuous Toggle Voice Ordering:** Browser speech-to-text (`continuous: true`, `interimResults: true`, auto-restart on silence) + speech-out toggle (`Voice On`).
 - **Hinglish Support:** Understands and replies naturally to Hinglish requests (e.g., *"teekha kuch order karo under 300, jaldi aaye"*).
-- **Weather & Time-of-Day Suggestions:** Live Open-Meteo weather + IST clock contextual starter chips.
-- **Group Orders (`/group`, `/group/:code`):** Shareable links, per-friend diet/allergen guardrails, live split bill, and **Host Checkout (`POST /api/group/:code/checkout`)** locking the group and merging duplicate items into `/cart`.
 - **Razorpay Test Mode & COD Payments (`/cart`, `/order`):** Server-side `/v1/orders` creation, real UPI/Card/Netbanking popup, constant-time **HMAC-SHA256** verification, Sandbox fallback, and Cash on Delivery (COD).
 - **Delivery Instructions (`/cart` → `/rider` & `/admin`):** Optional note field (max 240 chars, e.g. *"Leave at gate, ring bell once"*) auto-migrated in Postgres via `ensureOrdersColumns()` and shown as a **`📝 Note`** badge on both `/rider` and `/admin`.
 - **One-Tap Reorder (`/orders`):** `POST /api/orders/:id/reorder` replays past order items through `addToCart(...)` so all M5 guardrails (closed restaurants, 20 km radius, updated diet/allergens) remain strictly enforced, showing inline feedback for any blocked items.
 - **Driver App & COD Confirmation (`/rider`):** Real phone GPS streaming or 1-click live ride simulation, plus a dedicated **`💵 Collect ₹X (COD)`** panel with **`✅ Cash Collected`** and **`⚠️ Not Paid / Issue`** buttons (`POST /api/rider/orders/:id/cod`), logging events to `orderEvents` and prompting before marking an unpaid COD order delivered.
 - **Kitchen Dashboard & COD Reconciliation (`/admin`):** Manual Accept / Prepare / Dispatch / Deliver / Reject controls, live **Payment & COD Summary Bar** (`Prepaid Paid`, `COD Collected`, `COD Pending`, `COD Issues` + counts), clickable filter pills (`All Orders`, `✅ Paid`, `💵 COD Pending`, `⚠️ COD Issues`), and live payment badges auto-refreshing every 4 seconds.
-- **Optional Staff PIN Gate (`/admin` & `/rider`):** Setting `ADMIN_PIN` enables constant-time `x-staff-pin` verification and an Obsidian PIN unlock modal across all `/api/admin/orders*` and `/api/rider/orders*` routes. Leaving `ADMIN_PIN` unset keeps both dashboards open for effortless hackathon judging.
+- **Optional Staff PIN Gate (`/admin` & `/rider`):** Setting `ADMIN_PIN` enables constant-time `x-staff-pin` verification and an Obsidian PIN unlock modal across all `/api/admin/orders*` and `/api/rider/orders*` routes. Leaving `ADMIN_PIN` unset keeps both dashboards open for effortless testing.
 - **Healthy-Eating Mode:** Deterministic approximate `kcal` & `protein` estimates per dish and cart (clearly labeled as approximate estimates).
-- **Multi-Page UI & QA Polish:** `/`, `/login`, `/auth`, `/signup`, `/home`, `/app`, `/map` (20 km ring + GPS + click-to-pin + city switcher), `/order` (strict diet filter + Veg/Egg/Non-Veg sorting), `/cart` (`− / +` qty stepper, remove, Clear Cart, delivery instructions), `/orders` (reorder, cancel, live 5s refresh, payment status), `/group`, `/group/:code`, `/profile`, `/track/:id`, `/rider`, `/admin`, `/evals`, and custom `404.html`. Mobile-responsive with zero horizontal overflow, meta descriptions, favicons, and `© 2026 Twiggy Genie` footers.
+- **Multi-Page UI & QA Polish:** `/`, `/login`, `/auth`, `/signup`, `/home`, `/app`, `/map` (20 km ring + GPS + click-to-pin + city switcher), `/order` (strict diet filter + Veg/Egg/Non-Veg sorting), `/cart` (`− / +` qty stepper, remove, Clear Cart, delivery instructions, AI Optimizer), `/orders` (reorder, cancel, live 5s refresh, payment status), `/group`, `/group/:code`, `/profile`, `/track/:id`, `/rider`, `/admin`, `/evals`, and custom `404.html`. Mobile-responsive with zero horizontal overflow, meta descriptions, favicons, and `© 2026 Twiggy Genie` footers.
 - **CI & Containerization:** GitHub Actions CI running `npx tsc --noEmit` on every push, plus a verified `Dockerfile` (`node:22-alpine` with `/health` check) and `.dockerignore`.
 
 ## Environment Variables
